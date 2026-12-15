@@ -1,0 +1,11 @@
+node_modules
+dist
+data
+models
+.env*
+*.wav
+test-*.mjs
+test-*.js
+sweep-*.mjs
+probe-*.mjs
+mock-*.mjs

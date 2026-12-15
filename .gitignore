@@ -1,0 +1,23 @@
+# secrets and local settings
+.env
+.env.*
+!.env.example
+
+# built / installed
+node_modules/
+dist/
+.next/
+*.tsbuildinfo
+
+# meeting data: transcripts, summaries, uploads (private), and downloaded models (large)
+backend/data/
+backend/models/
+backend/*.log
+*.wav
+
+# the first web UI, replaced by web/
+frontend/
+
+# OS / editor
+.DS_Store
+Thumbs.db

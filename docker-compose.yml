@@ -1,0 +1,96 @@
+# Meeting Voice: three containers.
+#
+#   web     :3200  Next.js          the pages people open
+#   backend :4000  NestJS           upload, ffmpeg, speaker separation, live draft, summary (kiro-cli)
+#   worker  :8000  VISAI OpenSpeech speech-to-text server (python)
+#
+#   cp .env.example .env      then set SPEECH_API_KEY (and the other values you need)
+#   docker compose up -d --build
+#
+# Ports are published on 127.0.0.1 only. For other computers, put a TLS reverse proxy (nginx) in front,
+# or set BIND=0.0.0.0 on a network you trust. The browser needs HTTPS to use the microphone (except on localhost).
+
+name: meeting-voice
+
+services:
+  web:
+    build:
+      context: ./web
+      args:
+        # the backend address as the USER's browser sees it. Baked in at build time: change it, then rebuild.
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://127.0.0.1:4000/api}
+    image: meeting-voice-web:latest
+    ports: ["${BIND:-127.0.0.1}:3200:3200"]
+    depends_on:
+      backend: { condition: service_started }
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+      args:
+        WITH_KIRO: ${WITH_KIRO:-1}
+    image: meeting-voice-backend:latest
+    ports: ["${BIND:-127.0.0.1}:4000:4000"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: 4000
+      # the address(es) of the web page in the browser; the backend refuses other origins
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3200,http://127.0.0.1:3200}
+      SPEECH_URL: http://worker:8000
+      SPEECH_API_KEY: ${SPEECH_API_KEY:?set SPEECH_API_KEY in .env}
+      DATA_DIR: /data
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-8192}
+      LIVE_ENGINE: ${LIVE_ENGINE:-visai}
+      DIAR_THREADS: ${DIAR_THREADS:-4}
+      DIAR_THRESHOLD: ${DIAR_THRESHOLD:-0.8}
+      LIVE_THREADS: ${LIVE_THREADS:-2}
+      # summary (kiro-cli): the transcript TEXT goes to Kiro. Leave empty to sign in some other way.
+      KIRO_API_KEY: ${KIRO_API_KEY:-}
+      KIRO_MODEL: ${KIRO_MODEL:-}
+      # optional cloud live draft (audio goes to Soniox). Leave empty to keep everything on your servers.
+      SONIOX_API_KEY: ${SONIOX_API_KEY:-}
+    volumes:
+      - backend-data:/data   # jobs, transcripts, summaries, settings. Back this up.
+    tmpfs: ["/tmp"]
+    depends_on:
+      worker: { condition: service_started }
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./worker
+      dockerfile: Dockerfile.cpu
+    image: meeting-voice-worker:cpu
+    # only the backend (and you, on this computer) can reach it
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      SPEECH_API_KEY: ${SPEECH_API_KEY:?set SPEECH_API_KEY in .env}
+      HF_TOKEN: ${HF_TOKEN:-}
+      MODEL_REPO: ${MODEL_REPO:-VISAI-AI/visai-openspeech-offline-flash-preview}
+      # live draft model for LIVE_ENGINE=visai. Empty = not loaded (saves about 7 GB of RAM).
+      STREAM_MODEL_REPO: ${STREAM_MODEL_REPO-VISAI-AI/visai-openspeech-streaming-flash-preview}
+      MODES: ${MODES:-ctc,decoder}
+      DECODES: ${DECODES:-greedy,beam}
+      BEAM: ${BEAM:-4}
+      THREADS: ${THREADS:-}
+      MAX_STREAMS: ${MAX_STREAMS:-}
+      SHARE_ENCODER: ${SHARE_ENCODER:-true}
+    volumes:
+      - speech-models:/models   # the downloaded model. Keep it, or the model is downloaded again.
+    read_only: true
+    tmpfs:
+      - /tmp:size=6g,noexec,nosuid,nodev   # upload spool (in RAM)
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+volumes:
+  backend-data:
+  speech-models:

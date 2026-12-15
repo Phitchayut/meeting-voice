@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ถอดเสียงประชุม · ตัวเลือกดีไซน์</title>
+<style>
+  :root{
+    --blue:#1f5fd6; --blue-d:#174cae; --blue-s:#e8effc; --blue-xs:#f4f7fe;
+    --orange:#f07a12; --orange-s:#fff1e3;
+    --ink:#0f172a; --ink2:#334155; --muted:#64748b; --line:#e2e8f0; --bg:#f8fafc; --card:#fff;
+    --green:#16a34a; --green-s:#dcfce7; --red:#dc2626;
+    --r:14px;
+  }
+  *{box-sizing:border-box} body{margin:0;font-family:"Noto Sans Thai","Segoe UI",Tahoma,sans-serif;background:#eef2f7;color:var(--ink);line-height:1.6}
+  .page{max-width:1240px;margin:0 auto;padding:28px 18px 80px}
+  h1{font-size:28px;margin:0 0 4px} .lead{color:var(--muted);margin:0 0 22px}
+  .switch{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+  .switch button{font:inherit;font-weight:700;border:2px solid var(--line);background:#fff;color:var(--ink2);padding:10px 18px;border-radius:999px;cursor:pointer;transition:all .2s}
+  .switch button.on{border-color:var(--blue);background:var(--blue);color:#fff}
+  .opt{display:none} .opt.on{display:block} .opt.on.fx{animation:fade .35s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion:reduce){.opt{animation:none}}
+  .why{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:16px 20px;margin:14px 0 26px}
+  .why h3{margin:0 0 6px;font-size:17px} .why ul{margin:6px 0 0 18px;padding:0} .why li{margin:3px 0}
+  .tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 10px;border-radius:999px}
+  .t-rec{background:var(--orange);color:#fff} .t-b{background:var(--blue-s);color:var(--blue)} .t-g{background:var(--green-s);color:var(--green)} .t-m{background:#f1f5f9;color:var(--muted)}
+  .label{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:28px 0 8px}
+
+  /* --- app frame --- */
+  .frame{background:var(--bg);border:1px solid #d6dde8;border-radius:18px;overflow:hidden;box-shadow:0 10px 30px rgba(15,23,42,.08)}
+  .bar{height:34px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:6px;padding:0 12px}
+  .bar i{width:10px;height:10px;border-radius:50%;background:#e2e8f0;display:block}
+  .bar span{margin-left:10px;font-size:12px;color:var(--muted)}
+  .shell{display:grid;grid-template-columns:232px 1fr;min-height:640px}
+  .side{background:#fff;border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:4px}
+  .brand{display:flex;align-items:center;gap:10px;padding:4px 8px 14px;font-weight:800}
+  .logo{width:32px;height:32px;border-radius:9px;background:var(--blue);display:grid;place-items:center;color:#fff;font-size:16px}
+  .grp{font-size:11px;font-weight:700;color:var(--muted);padding:12px 10px 4px;letter-spacing:.05em}
+  .nav{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;color:var(--ink2);font-size:14px;font-weight:600}
+  .nav.on{background:var(--blue-s);color:var(--blue)} .nav:hover{background:#f1f5f9}
+  .nav .ico{width:18px;text-align:center} .nav .n{margin-left:auto;font-size:11px;background:var(--orange);color:#fff;border-radius:999px;padding:0 7px}
+  .side .me{margin-top:auto;display:flex;gap:10px;align-items:center;padding:10px;border-top:1px solid var(--line)}
+  .av{width:32px;height:32px;border-radius:50%;background:var(--orange-s);color:var(--orange);display:grid;place-items:center;font-weight:800;font-size:13px}
+  .main{padding:26px 28px}
+  .hd{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+  .hd h2{margin:0;font-size:22px} .hd p{margin:2px 0 0;color:var(--muted);font-size:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px}
+  .btn{font:inherit;font-weight:700;border:0;border-radius:10px;padding:11px 18px;cursor:pointer;background:var(--blue);color:#fff;display:inline-flex;gap:8px;align-items:center}
+  .btn.o{background:var(--orange)} .btn.g{background:#fff;color:var(--ink2);border:1px solid var(--line)} .btn.lg{padding:14px 24px;font-size:16px}
+  .muted{color:var(--muted)} .small{font-size:13px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px} .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+
+  /* choose method cards */
+  .pick{border:2px solid var(--line);border-radius:16px;padding:22px;background:#fff;transition:all .2s;cursor:pointer}
+  .pick:hover{border-color:var(--blue);transform:translateY(-2px)}
+  .pick .big{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;font-size:24px;margin-bottom:12px}
+  .pick h4{margin:0 0 4px;font-size:18px} .pick p{margin:0;color:var(--muted);font-size:14px}
+  .drop{border:2px dashed #b9c8ea;background:var(--blue-xs);border-radius:16px;padding:34px 18px;text-align:center}
+  .drop .ic{width:56px;height:56px;margin:0 auto 10px;border-radius:50%;background:#fff;display:grid;place-items:center;font-size:24px;color:var(--blue);border:1px solid var(--line)}
+  .field{margin:14px 0} .field b{display:block;font-size:14px;margin-bottom:6px} .field .help{font-size:12px;color:var(--muted);margin-top:4px}
+  .input{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;color:var(--muted);font-size:14px}
+  .seg{display:inline-flex;background:#f1f5f9;border-radius:10px;padding:3px;gap:2px}
+  .seg span{padding:7px 14px;border-radius:8px;font-size:14px;font-weight:600;color:var(--ink2)} .seg span.on{background:#fff;color:var(--blue);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap} .chip{border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px;background:#fff}
+  .chip.on{border-color:var(--blue);background:var(--blue-s);color:var(--blue);font-weight:700}
+
+  /* stepper */
+  .steps{display:flex;gap:0;margin:6px 0 22px}
+  .st{flex:1;display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;color:var(--muted)}
+  .st .d{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line);background:#fff;font-size:13px;flex:none}
+  .st .ln{flex:1;height:2px;background:var(--line);margin:0 8px}
+  .st.done{color:var(--ink)} .st.done .d{background:var(--blue);border-color:var(--blue);color:#fff} .st.done .ln{background:var(--blue)}
+  .st.now{color:var(--orange)} .st.now .d{border-color:var(--orange);color:var(--orange);background:var(--orange-s)}
+
+  /* list */
+  .row{display:flex;align-items:center;gap:12px} .sp{flex:1}
+  .item{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line)} .item:last-child{border:0}
+  .fi{width:38px;height:38px;border-radius:10px;background:var(--blue-s);color:var(--blue);display:grid;place-items:center;font-size:16px;flex:none}
+  .bar2{height:8px;background:#e9eef6;border-radius:999px;overflow:hidden} .bar2 i{display:block;height:100%;background:var(--orange);border-radius:999px}
+
+  /* result */
+  .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px}
+  .tabs span{padding:10px 14px;font-weight:700;font-size:14px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+  .tabs span.on{color:var(--blue);border-color:var(--blue)}
+  .line{display:grid;grid-template-columns:54px 120px 1fr;gap:10px;padding:8px 6px;border-radius:10px;font-size:15px}
+  .line:hover{background:var(--blue-xs)} .ts{font-family:Consolas,monospace;font-size:12px;color:var(--muted);padding-top:3px}
+  .who{font-size:12px;font-weight:800;padding:3px 10px;border-radius:999px;color:#fff;height:fit-content;width:fit-content}
+  .w1{background:var(--blue)} .w2{background:var(--orange)} .w3{background:#0e8f9c}
+  mark{background:#ffe7c7;border-radius:3px;padding:0 2px}
+  .people{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .person{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:4px 12px 4px 4px;background:#fff;font-size:14px;font-weight:600}
+  .person .dot{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:11px}
+  .sum h5{margin:14px 0 6px;font-size:15px} .sum ul{margin:0 0 0 18px;padding:0;font-size:14px} .sum li{margin:3px 0}
+  table{width:100%;border-collapse:collapse;font-size:14px} th{text-align:left;color:var(--muted);font-size:12px;font-weight:700;padding:10px;border-bottom:1px solid var(--line);background:#fafbfd} td{padding:12px 10px;border-bottom:1px solid var(--line)}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:16px}
+  .stat .v{font-size:26px;font-weight:800} .stat .k{font-size:13px;color:var(--muted)}
+  .tpl{border:1px solid var(--line);border-radius:12px;padding:14px;background:#fff}
+  .tpl.on{border:2px solid var(--blue)}
+  .mock{font-size:11px;font-weight:700;color:var(--orange);background:var(--orange-s);border-radius:6px;padding:2px 8px}
+
+  /* option B (no sidebar) */
+  .top{height:60px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 22px}
+  .center{max-width:760px;margin:30px auto;padding:0 18px}
+  /* option C (split) */
+  .split{display:grid;grid-template-columns:320px 1fr;min-height:640px}
+  .rail{width:64px;background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 0}
+  .rail .r{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:var(--muted)} .rail .r.on{background:var(--blue-s);color:var(--blue)}
+  .live{display:flex;align-items:center;gap:8px;color:var(--red);font-weight:700;font-size:14px}
+  .live i{width:10px;height:10px;border-radius:50%;background:var(--red);animation:bl 1.2s infinite}
+  @keyframes bl{50%{opacity:.2}} @media (prefers-reduced-motion:reduce){.live i{animation:none}}
+  .wave{display:flex;gap:3px;align-items:center;height:40px}
+  .wave b{width:4px;border-radius:3px;background:var(--orange);animation:wv 1s ease-in-out infinite}
+  @keyframes wv{50%{transform:scaleY(.35)}} @media (prefers-reduced-motion:reduce){.wave b{animation:none}}
+
+  @media (max-width:900px){.shell,.split{grid-template-columns:1fr}.side{display:none}.grid2,.grid3{grid-template-columns:1fr}.line{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>ถอดเสียงประชุม · ตัวเลือกดีไซน์</h1>
+  <p class="lead">3 แบบให้เลือก ข้อมูลทั้งหมดเป็นข้อมูลสมมติ กดสลับด้านล่าง แต่ละแบบมีเหตุผลการออกแบบอยู่ใต้ภาพ</p>
+
+  <div class="switch" role="tablist">
+    <button class="on" data-o="a">แบบ A · มีเมนูด้านข้างตลอด</button>
+    <button data-o="b">แบบ B · เน้นทีละขั้น (แนะนำ)</button>
+    <button data-o="c">แบบ C · สองคอลัมน์ ดูผลสด</button>
+  </div>
+
+  <!-- ===================== OPTION A ===================== -->
+  <section class="opt on" id="o-a">
+    <div class="label">หน้าเริ่มต้น</div>
+    <div class="frame">
+      <div class="bar"><i></i><i></i><i></i><span>meeting.local / ประชุมใหม่</span></div>
+      <div class="shell">
+        <aside class="side">
+          <div class="brand"><div class="logo">◉</div>ถอดเสียงประชุม</div>
+          <div class="grp">ใช้งาน</div>
+          <div class="nav on"><span class="ico">＋</span>ประชุมใหม่</div>
+          <div class="nav"><span class="ico">🕘</span>ประวัติการประชุม<span class="n">2</span></div>
+          <div class="grp">หลังบ้าน</div>
+          <div class="nav"><span class="ico">▦</span>ภาพรวม</div>
+          <div class="nav"><span class="ico">☰</span>Template สรุป</div>
+          <div class="nav"><span class="ico">Aa</span>คำศัพท์องค์กร</div>
+          <div class="nav"><span class="ico">👥</span>ผู้ใช้งาน</div>
+          <div class="nav"><span class="ico">⚙</span>ตั้งค่าระบบ</div>
+          <div class="me"><div class="av">พช</div><div><b style="font-size:13px">พิชยุตม์</b><div class="small muted">ผู้ดูแลระบบ</div></div></div>
+        </aside>
+        <main class="main">
+          <div class="hd"><div><h2>เริ่มประชุมใหม่</h2><p>เลือกวิธี แล้วระบบจะเขียนบันทึกการประชุมให้</p></div></div>
+          <div class="grid2">
+            <div class="pick"><div class="big" style="background:var(--blue-s);color:var(--blue)">⤒</div><h4>แนบไฟล์</h4><p>ไฟล์เสียงหรือวิดีโอที่อัดไว้แล้ว ยาวได้หลายชั่วโมง</p></div>
+            <div class="pick"><div class="big" style="background:var(--orange-s);color:var(--orange)">●</div><h4>อัดเสียงตอนนี้</h4><p>เห็นข้อความขึ้นระหว่างประชุม</p></div>
+          </div>
+          <div class="card" style="margin-top:16px">
+            <b>ประชุมล่าสุด</b>
+            <div class="item"><div class="fi">♪</div><div class="sp"><b>ประชุมคณะทำงาน CPD</b><div class="small muted">11 ธ.ค. · 1 ชม. 12 นาที · 5 คน</div></div><span class="tag t-g">เสร็จแล้ว</span></div>
+            <div class="item"><div class="fi">♪</div><div class="sp"><b>ประชุมทีมพัฒนาระบบ</b><div class="bar2" style="margin-top:6px"><i style="width:62%"></i></div></div><span class="tag t-rec">กำลังเขียน 62%</span></div>
+          </div>
+        </main>
+      </div>
+    </div>
+    <div class="why">
+      <h3>แนวคิด: แอปเดียว เมนูเดียว</h3>
+      <ul>
+        <li><b>ข้อดี:</b> ผู้ใช้และผู้ดูแลอยู่ในที่เดียว ไปหน้าประวัติหรือ Template ได้ทุกเมื่อ</li>
+        <li><b>ข้อเสีย:</b> ผู้ทดสอบเห็นเมนูหลังบ้านที่ไม่เกี่ยวกับตัวเอง อาจสับสน (ต้องซ่อนตามสิทธิ์)</li>
+        <li><b>Block ที่ใช้:</b> dashboard-shell-01 (เมนูข้าง), card, badge, progress</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ===================== OPTION B ===================== -->
+  <section class="opt" id="o-b">
+    <div class="label">หน้าผู้ทดสอบ · ขั้นที่ 1 เลือกวิธีและแนบไฟล์</div>
+    <div class="frame">
+      <div class="bar"><i></i><i></i><i></i><span>meeting.local</span></div>
+      <div class="top"><div class="logo">◉</div><b>ถอดเสียงประชุม</b><span class="sp"></span><span class="small muted">ประวัติของฉัน</span><div class="av">พช</div></div>
+      <div class="center">
+        <div class="steps">
+          <div class="st now"><div class="d">1</div>เลือกไฟล์<div class="ln"></div></div>
+          <div class="st"><div class="d">2</div>ระบบกำลังฟัง<div class="ln"></div></div>
+          <div class="st"><div class="d">3</div>ตรวจและแก้</div>
+        </div>
+        <div class="card">
+          <div class="seg" style="margin-bottom:16px"><span class="on">⤒ แนบไฟล์</span><span>● อัดเสียงตอนนี้</span></div>
+          <div class="drop"><div class="ic">⤒</div><b>ลากไฟล์มาวาง หรือคลิกเพื่อเลือก</b><div class="small muted">ไฟล์เสียงหรือวิดีโอ เช่น .mp3 .m4a .mp4</div></div>
+          <div class="grid2" style="margin-top:6px">
+            <div class="field"><b>มีคนพูดกี่คน</b><div class="chips"><span class="chip on">ไม่แน่ใจ</span><span class="chip">2</span><span class="chip">3</span><span class="chip">4</span><span class="chip">5+</span></div><div class="help">รู้จำนวนจริง ระบบจะแยกคนพูดได้แม่นกว่า</div></div>
+            <div class="field"><b>รูปแบบสรุป</b><div class="input">ประชุมทั่วไป ▾</div><div class="help">เลือกได้ภายหลัง</div></div>
+          </div>
+          <div class="field"><b>คำที่มักเขียนผิด <span class="muted" style="font-weight:400">(ไม่ใส่ก็ได้)</span></b><div class="input">CPD, สภาวิชาชีพบัญชี, ชื่อคนในห้อง</div><div class="help">เช่น ไม่ให้ CPD กลายเป็น CBD</div></div>
+          <button class="btn lg o" style="width:100%;justify-content:center">เริ่มถอดเสียง</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="label">หน้าผู้ทดสอบ · ขั้นที่ 2 รอระบบ</div>
+    <div class="frame">
+      <div class="top"><div class="logo">◉</div><b>ถอดเสียงประชุม</b></div>
+      <div class="center">
+        <div class="steps">
+          <div class="st done"><div class="d">✓</div>เลือกไฟล์<div class="ln"></div></div>
+          <div class="st now"><div class="d">2</div>ระบบกำลังฟัง<div class="ln"></div></div>
+          <div class="st"><div class="d">3</div>ตรวจและแก้</div>
+        </div>
+        <div class="card" style="text-align:center;padding:34px">
+          <div class="wave" style="justify-content:center"><b style="height:16px"></b><b style="height:30px;animation-delay:.1s"></b><b style="height:22px;animation-delay:.2s"></b><b style="height:36px;animation-delay:.3s"></b><b style="height:18px;animation-delay:.4s"></b><b style="height:28px;animation-delay:.5s"></b></div>
+          <h3 style="margin:10px 0 2px">กำลังแยกว่าใครพูดช่วงไหน</h3>
+          <p class="muted" style="margin:0 0 16px">ประชุมคณะทำงาน CPD.m4a · 1 ชม. 12 นาที</p>
+          <div class="bar2" style="height:10px;max-width:420px;margin:0 auto"><i style="width:38%"></i></div>
+          <p class="small muted">38% · เหลืออีกประมาณ 4 นาที · ปิดหน้านี้ได้ ระบบทำต่อให้</p>
+          <button class="btn g">ยกเลิก</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="why">
+      <h3>แนวคิด: ผู้ทดสอบเห็นแค่ 3 ขั้น หลังบ้านแยกออกไป</h3>
+      <ul>
+        <li><b>ซ่อนเรื่องเทคนิค:</b> ไม่มีโหมด Flash/Normal/Performance ไม่มีความยาวท่อน ไม่มีวรรคตอน/ตัวเลข ระบบเลือกค่าดีที่สุดให้</li>
+        <li><b>ถามแค่ 3 อย่างที่คนเข้าใจ:</b> ไฟล์, มีกี่คนพูด, คำที่มักเขียนผิด</li>
+        <li><b>Stepper 3 ขั้น:</b> บอกว่าตอนนี้อยู่ตรงไหน และเหลืออะไร ลดความกังวลตอนรอ</li>
+        <li><b>หน้ารอ:</b> บอกเป็นภาษาคน ("กำลังแยกว่าใครพูด") ไม่ใช่ "diarizing" มีเวลาที่เหลือ และบอกว่าปิดหน้าได้</li>
+        <li><b>ปุ่มหลักสีส้มปุ่มเดียว:</b> สายตาไปที่ "เริ่มถอดเสียง" ก่อน ส่วนสีน้ำเงินใช้กับสิ่งที่เลือกอยู่</li>
+        <li><b>Block ที่ใช้:</b> topbar-01, stepper, file-upload, tabs, progress, button</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ===================== OPTION C ===================== -->
+  <section class="opt" id="o-c">
+    <div class="label">หน้าเดียว ซ้ายควบคุม ขวาข้อความ</div>
+    <div class="frame">
+      <div class="bar"><i></i><i></i><i></i><span>meeting.local / อัดเสียง</span></div>
+      <div style="display:grid;grid-template-columns:64px 1fr">
+        <nav class="rail"><div class="logo">◉</div><div class="r on">●</div><div class="r">⤒</div><div class="r">🕘</div><div class="r">☰</div><div class="r" style="margin-top:auto">⚙</div></nav>
+        <div class="split">
+          <div style="background:#fff;border-right:1px solid var(--line);padding:22px">
+            <div class="live"><i></i>กำลังอัด</div>
+            <div style="font-size:44px;font-weight:800;font-family:Consolas,monospace;margin:6px 0">00:24:18</div>
+            <div class="wave"><b style="height:12px"></b><b style="height:30px;animation-delay:.1s"></b><b style="height:22px;animation-delay:.2s"></b><b style="height:36px;animation-delay:.3s"></b><b style="height:18px;animation-delay:.4s"></b><b style="height:26px;animation-delay:.5s"></b><b style="height:14px;animation-delay:.6s"></b><b style="height:32px;animation-delay:.7s"></b></div>
+            <div class="row" style="margin:14px 0"><button class="btn o">■ หยุดและเขียนบันทึก</button></div>
+            <button class="btn g" style="width:100%;justify-content:center">ทิ้งเสียงนี้</button>
+            <div class="field" style="margin-top:22px"><b>มีคนพูดกี่คน</b><div class="chips"><span class="chip">ไม่แน่ใจ</span><span class="chip on">4</span></div></div>
+            <div class="field"><b>คำที่มักเขียนผิด</b><div class="input">CPD</div></div>
+          </div>
+          <div style="padding:22px">
+            <div class="hd"><div><h2>ข้อความระหว่างประชุม</h2><p>ฉบับร่าง ระบบจะแยกคนพูดและเขียนใหม่ให้แม่นขึ้นหลังกดหยุด</p></div></div>
+            <div class="card">
+              <div class="line"><span class="ts">00:00</span><span></span><span>สวัสดีครับ วันนี้เราจะคุยเรื่องหลักสูตร CPD ปีหน้า</span></div>
+              <div class="line"><span class="ts">00:42</span><span></span><span>เรื่องแรกคือจำนวนชั่วโมงขั้นต่ำ ตอนนี้กำหนดไว้ 40 ชั่วโมงต่อปี</span></div>
+              <div class="line"><span class="ts">01:15</span><span></span><span class="muted">ผมคิดว่าควรเพิ่มหลักสูตรออนไลน์ให้มากขึ้น เพราะ…</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="why">
+      <h3>แนวคิด: เหมือนแอปจดบันทึกที่คุ้นเคย</h3>
+      <ul>
+        <li><b>ข้อดี:</b> เห็นข้อความกับปุ่มควบคุมพร้อมกัน เหมาะกับการอัดสดนานๆ</li>
+        <li><b>ข้อเสีย:</b> จอมือถือแคบ ต้องพับเป็นแถวเดียว และแบบแนบไฟล์ใช้พื้นที่ซ้ายได้ไม่คุ้ม</li>
+        <li><b>Block ที่ใช้:</b> เมนูไอคอนแคบ (ดัดแปลงจาก dashboard-shell-01), card, button</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ===================== SHARED: RESULT ===================== -->
+  <div class="label">ใช้ร่วมทุกแบบ · ขั้นที่ 3 ตรวจและแก้</div>
+  <div class="frame">
+    <div class="top"><div class="logo">◉</div><b>ประชุมคณะทำงาน CPD</b><span class="tag t-g">เสร็จแล้ว</span><span class="sp"></span><button class="btn g">ดาวน์โหลด ▾</button></div>
+    <div class="center" style="max-width:980px">
+      <div class="tabs"><span class="on">บันทึกการประชุม</span><span>สรุป</span></div>
+      <div class="people">
+        <div class="person"><div class="dot w1">สม</div>คุณสมชาย ✎</div>
+        <div class="person"><div class="dot w2">สญ</div>คุณสมหญิง ✎</div>
+        <div class="person"><div class="dot w3">ผ3</div><span class="muted">ผู้พูด 3</span> ✎</div>
+        <div class="person" style="border-style:dashed;color:var(--blue)">＋ เพิ่มคน</div>
+      </div>
+      <div class="card" style="padding:10px">
+        <div class="row" style="padding:6px 6px 10px;gap:8px;flex-wrap:wrap"><div class="input" style="flex:1;min-width:180px">🔍 ค้นหาในบันทึก</div><button class="btn g">แทนที่คำ</button></div>
+        <div class="line"><span class="ts">00:00</span><span class="who w1">คุณสมชาย</span><span>สวัสดีครับ วันนี้เราจะคุยเรื่องหลักสูตร <mark>CPD</mark> ปีหน้า</span></div>
+        <div class="line" style="background:var(--blue-xs)"><span class="ts">00:42</span><span class="who w2">คุณสมหญิง</span><span>เรื่องแรกคือจำนวนชั่วโมงขั้นต่ำ ตอนนี้กำหนดไว้ 40 ชั่วโมงต่อปี <span class="tag t-b">แก้แล้ว</span></span></div>
+        <div class="line"><span class="ts">01:15</span><span class="who w3">ผู้พูด 3</span><span>ผมคิดว่าควรเพิ่มหลักสูตรออนไลน์ให้มากขึ้น</span></div>
+      </div>
+      <p class="small muted">คลิกข้อความเพื่อแก้ · คลิกชื่อเพื่อเปลี่ยนคนพูด · ลากเลือกหลายบรรทัดเพื่อย้ายไปให้คนอื่น</p>
+    </div>
+  </div>
+  <div class="why">
+    <h3>เหตุผล</h3>
+    <ul>
+      <li><b>แยกเป็น 2 แท็บ:</b> "บันทึก" กับ "สรุป" คนส่วนใหญ่อยากได้สรุป แต่ต้องตรวจบันทึกก่อน</li>
+      <li><b>ชื่อคนอยู่บนสุดเป็นป้าย:</b> แก้ชื่อครั้งเดียว ทุกบรรทัดเปลี่ยนตาม สีของแต่ละคนตรงกับป้ายในบรรทัด</li>
+      <li><b>ซ่อนเครื่องมือขั้นสูง:</b> "แทนที่คำ" เป็นปุ่มเล็ก แยกบรรทัด/รวมบรรทัดอยู่ในเมนูของบรรทัดเท่านั้น</li>
+      <li><b>ดาวน์โหลดเป็นเมนูเดียว:</b> Word, ข้อความ, คำบรรยายวิดีโอ ไม่โชว์ .json ให้ผู้ใช้ทั่วไป</li>
+    </ul>
+  </div>
+
+  <!-- ===================== SHARED: BACKOFFICE ===================== -->
+  <div class="label">หลังบ้าน (ข้อมูลสมมติ) · ประวัติการประชุม</div>
+  <div class="frame">
+    <div class="shell">
+      <aside class="side">
+        <div class="brand"><div class="logo">◉</div>หลังบ้าน</div>
+        <div class="nav"><span class="ico">▦</span>ภาพรวม</div>
+        <div class="nav on"><span class="ico">🕘</span>ประวัติการประชุม</div>
+        <div class="nav"><span class="ico">☰</span>Template สรุป</div>
+        <div class="nav"><span class="ico">Aa</span>คำศัพท์องค์กร</div>
+        <div class="nav"><span class="ico">👥</span>ผู้ใช้งาน</div>
+        <div class="nav"><span class="ico">⚙</span>ตั้งค่าระบบ</div>
+        <div class="me"><div class="av">พช</div><div><b style="font-size:13px">พิชยุตม์</b><div class="small muted">ผู้ดูแลระบบ</div></div></div>
+      </aside>
+      <main class="main">
+        <div class="hd"><div><h2>ประวัติการประชุม <span class="mock">ข้อมูลสมมติ</span></h2><p>ทุกการประชุมในองค์กร</p></div><button class="btn">ส่งออก Excel</button></div>
+        <div class="grid3" style="margin-bottom:16px">
+          <div class="stat"><div class="k">ประชุมเดือนนี้</div><div class="v">48</div><div class="small" style="color:var(--green)">+12 จากเดือนก่อน</div></div>
+          <div class="stat"><div class="k">ชั่วโมงที่ถอดแล้ว</div><div class="v">61.5</div><div class="small muted">ชั่วโมง</div></div>
+          <div class="stat"><div class="k">เครดิตสรุปที่ใช้</div><div class="v">21.4</div><div class="small muted">จากโควตา 100</div></div>
+        </div>
+        <div class="card" style="padding:0">
+          <div class="row" style="padding:12px;gap:8px;flex-wrap:wrap"><div class="input" style="flex:1;min-width:180px">🔍 ค้นหาชื่อประชุม</div><span class="chip on">ทั้งหมด</span><span class="chip">เสร็จแล้ว</span><span class="chip">กำลังทำ</span><span class="chip">ผิดพลาด</span><span class="chip">ธ.ค. 2569 ▾</span></div>
+          <table>
+            <tr><th>ชื่อการประชุม</th><th>วันที่</th><th>ความยาว</th><th>คนพูด</th><th>ผู้สร้าง</th><th>สถานะ</th></tr>
+            <tr><td><b>ประชุมคณะทำงาน CPD</b></td><td>11 ธ.ค. 69</td><td>1:12:04</td><td>5</td><td>สมชาย ก.</td><td><span class="tag t-g">เสร็จแล้ว</span></td></tr>
+            <tr><td><b>ประชุมทีมพัฒนาระบบ</b></td><td>11 ธ.ค. 69</td><td>0:48:30</td><td>4</td><td>พิชยุตม์</td><td><span class="tag t-rec">กำลังทำ 62%</span></td></tr>
+            <tr><td><b>ประชุมกรรมการบริหาร ครั้งที่ 12</b></td><td>9 ธ.ค. 69</td><td>3:14:00</td><td>9</td><td>สมหญิง ข.</td><td><span class="tag t-g">เสร็จแล้ว</span></td></tr>
+            <tr><td><b>อบรมผู้สอบบัญชีรุ่น 3</b></td><td>8 ธ.ค. 69</td><td>2:05:41</td><td>2</td><td>สมศักดิ์ ค.</td><td><span class="tag t-m">ยกเลิก</span></td></tr>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div class="label">หลังบ้าน · Template สรุป</div>
+  <div class="frame">
+    <div class="shell">
+      <aside class="side">
+        <div class="brand"><div class="logo">◉</div>หลังบ้าน</div>
+        <div class="nav"><span class="ico">▦</span>ภาพรวม</div>
+        <div class="nav"><span class="ico">🕘</span>ประวัติการประชุม</div>
+        <div class="nav on"><span class="ico">☰</span>Template สรุป</div>
+        <div class="nav"><span class="ico">Aa</span>คำศัพท์องค์กร</div>
+        <div class="nav"><span class="ico">👥</span>ผู้ใช้งาน</div>
+        <div class="nav"><span class="ico">⚙</span>ตั้งค่าระบบ</div>
+      </aside>
+      <main class="main">
+        <div class="hd"><div><h2>Template สรุป <span class="mock">ข้อมูลสมมติ</span></h2><p>กำหนดหัวข้อที่ต้องการในสรุปแต่ละแบบ</p></div><button class="btn o">＋ สร้าง Template</button></div>
+        <div class="grid2">
+          <div style="display:grid;gap:10px;align-content:start">
+            <div class="tpl on"><b>ประชุมทั่วไป</b> <span class="tag t-b">ค่าเริ่มต้น</span><div class="small muted">ภาพรวม · ประเด็น · มติ · งานที่ต้องทำ</div></div>
+            <div class="tpl"><b>รายงานการประชุมกรรมการ</b><div class="small muted">ผู้เข้าประชุม · วาระ 1-5 · มติ · ลงชื่อ</div></div>
+            <div class="tpl"><b>อบรม / สัมมนา</b><div class="small muted">หัวข้อ · ประเด็นสำคัญ · คำถามจากผู้ฟัง</div></div>
+            <div class="tpl"><b>สั้น 5 บรรทัด</b><div class="small muted">ส่งต่อทางไลน์</div></div>
+          </div>
+          <div class="card">
+            <div class="field"><b>ชื่อ Template</b><div class="input" style="color:var(--ink)">ประชุมทั่วไป</div></div>
+            <div class="field"><b>หัวข้อในสรุป</b>
+              <div class="item"><span>⋮⋮</span><span class="sp">ภาพรวม (2-4 ประโยค)</span><span class="muted">✕</span></div>
+              <div class="item"><span>⋮⋮</span><span class="sp">ประเด็นที่คุย</span><span class="muted">✕</span></div>
+              <div class="item"><span>⋮⋮</span><span class="sp">มติและข้อตกลง</span><span class="muted">✕</span></div>
+              <div class="item"><span>⋮⋮</span><span class="sp">งานที่ต้องทำ (ตาราง: งาน · ผู้รับผิดชอบ · กำหนดส่ง)</span><span class="muted">✕</span></div>
+              <div class="small" style="color:var(--blue);font-weight:700;margin-top:6px">＋ เพิ่มหัวข้อ</div>
+            </div>
+            <div class="field"><b>ภาษาในสรุป</b><div class="seg"><span class="on">ทางการ</span><span>กันเอง</span></div></div>
+            <div class="row"><button class="btn">บันทึก</button><button class="btn g">ลองกับประชุมล่าสุด</button></div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <div class="why">
+    <h3>เมนูหลังบ้าน (เตรียมไว้ ข้อมูลสมมติทั้งหมด)</h3>
+    <ul>
+      <li><b>ภาพรวม:</b> จำนวนประชุม ชั่วโมงที่ถอด เครดิตที่ใช้ (statistics-02)</li>
+      <li><b>ประวัติการประชุม:</b> ตารางค้นหา กรองสถานะและเดือน (datatable-01) เน้นตารางและตัวกรอง เพราะใช้บ่อยสุด</li>
+      <li><b>Template สรุป:</b> ซ้ายเลือก ขวาแก้ หัวข้อเรียงลำดับได้ ลองกับประชุมจริงได้ทันที</li>
+      <li><b>คำศัพท์องค์กร:</b> คำที่ใช้ทุกการประชุม เช่น CPD ชื่อผู้บริหาร ผู้ใช้ไม่ต้องพิมพ์เองทุกครั้ง</li>
+      <li><b>ผู้ใช้งาน / ตั้งค่าระบบ:</b> สิทธิ์ และตัวเลือกเทคนิค (โหมดถอดเสียง ความยาวท่อน) ย้ายมาไว้ที่นี่แทนหน้าผู้ใช้</li>
+      <li><b>สีและการเคลื่อนไหว:</b> น้ำเงินกับส้มแบบสีเรียบ ไม่ใช้ gradient การเคลื่อนไหว (framer motion) ใช้แค่ตอนเปลี่ยนขั้น ตอนรายการเพิ่ม และแถบความคืบหน้า ปิดได้ตามการตั้งค่าเครื่อง</li>
+    </ul>
+  </div>
+</div>
+<script>
+  const show = (k, fx) => {
+    document.querySelectorAll('.switch button').forEach(x=>x.classList.toggle('on',x.dataset.o===k));
+    document.querySelectorAll('.opt').forEach(o=>{ o.classList.toggle('on',o.id==='o-'+k); o.classList.toggle('fx',!!fx); });
+  };
+  document.querySelectorAll('.switch button').forEach(b=>b.onclick=()=>{ show(b.dataset.o, true); history.replaceState(null,'','#'+b.dataset.o); });
+  if (['a','b','c'].includes(location.hash.slice(1))) show(location.hash.slice(1));
+</script>
+</body>
+</html>
