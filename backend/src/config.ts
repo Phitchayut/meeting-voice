@@ -46,6 +46,8 @@ export const cfg = {
   kiroTimeoutS: num(process.env.KIRO_TIMEOUT_S, 240),
   /** characters of transcript per kiro-cli call (a Windows command line holds about 32,000) */
   kiroChunkChars: num(process.env.KIRO_CHUNK_CHARS, 16000),
+  /** characters of meeting documents (agenda, papers) added to the final summary prompt */
+  kiroDocChars: num(process.env.KIRO_DOC_CHARS, 40000),
   defaultPartMin: 30,
   minPartMin: 1,
   /** 16 kHz mono 16-bit PCM = 32,000 bytes per second */

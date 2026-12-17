@@ -5,7 +5,7 @@
    the tone, and any extra advice for the AI. People pick one in the Summary tab. */
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowDown, ArrowUp, Check, ListOrdered, Loader2, Plus, Star, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ListOrdered, Loader2, Plus, Star, Trash2, UserRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -86,7 +86,7 @@ export default function TemplatesPage() {
           <Button
             onClick={() =>
               run(async () => {
-                const t = await createTemplate({ name: "Template ใหม่", note: "", tone: "ทางการ", byAgenda: true, attendees: true, sections: [], instructions: "" });
+                const t = await createTemplate({ name: "Template ใหม่", note: "", tone: "ทางการ", byAgenda: true, attendees: true, sections: [], instructions: "", speakers: false, layout: "standard" });
                 return t.id;
               })
             }
@@ -110,6 +110,8 @@ export default function TemplatesPage() {
                 <p className="font-semibold">{x.name}</p>
                 {x.isDefault && <Badge className="border-0 bg-primary/10 text-primary shadow-none">ค่าเริ่มต้น</Badge>}
                 {x.byAgenda && <Badge className="border-0 bg-brand/15 text-orange-700 shadow-none">ตามวาระ</Badge>}
+                {x.speakers && <Badge className="border-0 bg-muted text-muted-foreground shadow-none">ระบุผู้พูด</Badge>}
+                {x.layout === "tonnamm" && <Badge className="border-0 bg-muted text-muted-foreground shadow-none">Word แบบฟอร์ม</Badge>}
               </div>
               <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{x.note || "ไม่มีคำอธิบาย"}</p>
             </button>
@@ -140,6 +142,36 @@ export default function TemplatesPage() {
                     <span className="block text-xs text-muted-foreground">จากชื่อคนพูดในบันทึก</span>
                   </span>
                 </label>
+                <label className="flex items-start gap-3 rounded-xl border p-3">
+                  <Switch checked={draft.speakers} onCheckedChange={(v) => set({ speakers: v })} />
+                  <span>
+                    <span className="flex items-center gap-1.5 text-sm font-medium"><UserRound className="size-4 text-primary" /> ระบุชื่อผู้พูดในสรุป</span>
+                    <span className="text-xs text-muted-foreground">
+                      {draft.speakers ? 'เช่น "คุณภาคภูมิเสนอให้..."' : 'ปิด (แบบที่ใช้ส่วนใหญ่) เขียนในนามที่ประชุม เช่น "ที่ประชุมหารือ..."'}
+                    </span>
+                  </span>
+                </label>
+              </div>
+
+              <div>
+                <p className="mb-2 text-sm font-medium">หน้าตาไฟล์ Word</p>
+                <div className="inline-flex rounded-lg bg-muted p-1">
+                  {(
+                    [
+                      ["standard", "มาตรฐาน (สีน้ำเงิน/ส้ม)"],
+                      ["tonnamm", "แบบฟอร์ม DEV-Tonnamm"],
+                    ] as const
+                  ).map(([v, label]) => (
+                    <button key={v} onClick={() => set({ layout: v })} className={cn("rounded-md px-4 py-1.5 text-sm font-medium", draft.layout === v ? "bg-background text-primary shadow-sm" : "text-muted-foreground")}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  {draft.layout === "tonnamm"
+                    ? "หัวเรื่อง วันเวลา สถานที่ ผู้เข้าร่วม แล้วแต่ละประเด็นมี ประเด็นหารือ (หัวข้อ + รายละเอียด) และ มติที่ประชุม (ข้อ 1, 2, ...) ตัวอักษร TH Sarabun New 16 สีดำ"
+                    : "มีกล่องมติสีส้ม ตารางงานที่ต้องทำ สรุปงานท้ายเล่ม และช่องลงชื่อ"}
+                </p>
               </div>
 
               <div>

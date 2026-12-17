@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowRight, ChevronDown, FileAudio, ListOrdered, Mic, Upload, X } from "lucide-react";
+import { ArrowRight, ChevronDown, FileAudio, FileText, ListOrdered, MessagesSquare, Mic, Paperclip, Upload, X } from "lucide-react";
 import AgendaEditor from "@/components/meeting/agenda-editor";
 import TemplatePicker from "@/components/meeting/template-picker";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,10 @@ import { FileUploadStruc } from "@/components/shadcn-space/file-upload/file-uplo
 import { PageBody, PageTitle, Stagger, StaggerItem } from "@/components/app/motion";
 import { SpeakerCount, TrickyWords, toWords } from "@/components/app/simple-settings";
 import { StatusBadge } from "@/components/app/status-badge";
-import { Config, fmtBytes, getConfig, listTemplates, Template, uploadFile } from "@/lib/api";
+import { DocPicker } from "@/components/meeting/meeting-docs";
+import { addMeetingDocs, Config, fmtBytes, getConfig, importTranscript, listTemplates, Template, uploadFile } from "@/lib/api";
+
+const TEAMS_EXT = ["docx", "vtt", "txt"];
 import { fmtLength, fmtThaiDate, meetingName, useJobs } from "@/lib/use-jobs";
 
 export default function NewMeetingPage() {
@@ -33,6 +36,9 @@ export default function NewMeetingPage() {
   const [agenda, setAgendaItems] = useState<string[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [tplId, setTplId] = useState<string | undefined>();
+  /** audio file, or a transcript downloaded from Microsoft Teams */
+  const [mode, setMode] = useState<"audio" | "teams">("audio");
+  const [docs, setDocs] = useState<File[]>([]);
 
   useEffect(() => {
     getConfig()
@@ -42,13 +48,36 @@ export default function NewMeetingPage() {
   }, []);
 
   const recent = useMemo(() => (jobs ?? []).slice(0, 4), [jobs]);
-  const ready = !!cfg && cfg.speech.ok;
+  // a Teams transcript needs no speech server
+  const ready = mode === "teams" ? !!cfg : !!cfg && cfg.speech.ok;
+
+  const switchMode = (m: "audio" | "teams") => {
+    if (uploading || m === mode) return;
+    setMode(m);
+    setFile(null);
+    setFileErr("");
+    setPickerKey((k) => k + 1);
+  };
 
   const pick = (files: File[]) => {
     const f = files[files.length - 1];
     setFileErr("");
     if (!f || !cfg) return;
     const ext = f.name.split(".").pop()?.toLowerCase() ?? "";
+    if (mode === "teams") {
+      if (!TEAMS_EXT.includes(ext)) {
+        setFileErr(`ไฟล์ .${ext} ใช้ไม่ได้ ใช้ Transcript ที่ดาวน์โหลดจาก Teams (.docx หรือ .vtt)`);
+        setPickerKey((k) => k + 1);
+        return;
+      }
+      if (f.size > 50 * 1024 * 1024) {
+        setFileErr(`ไฟล์ใหญ่เกินไป (${fmtBytes(f.size)}) ใช้ได้ไม่เกิน 50 MB`);
+        setPickerKey((k) => k + 1);
+        return;
+      }
+      setFile(f);
+      return;
+    }
     if (!cfg.accept.includes(ext)) {
       setFileErr(`ไฟล์ .${ext} ใช้ไม่ได้ ใช้ไฟล์เสียงหรือวิดีโอ เช่น .mp3 .m4a .wav .mp4`);
       setPickerKey((k) => k + 1);
@@ -70,6 +99,20 @@ export default function NewMeetingPage() {
   const start = async () => {
     if (!file || !cfg) return;
     setErr("");
+    if (mode === "teams") {
+      const up = importTranscript(file, docs, { agenda: agenda.map((a) => a.trim()).filter(Boolean), templateId: tplId }, (l, t) =>
+        setUploading((u) => (u ? { ...u, pct: (l / t) * 100 } : u)),
+      );
+      setUploading({ pct: 0, abort: up.abort });
+      try {
+        const { id } = await up.promise;
+        router.push(`/meetings/${id}`);
+      } catch (e) {
+        setErr(e instanceof Error ? e.message : "นำเข้าไม่สำเร็จ");
+        setUploading(null);
+      }
+      return;
+    }
     const up = uploadFile(
       file,
       {
@@ -85,6 +128,8 @@ export default function NewMeetingPage() {
     setUploading({ pct: 0, abort: up.abort });
     try {
       const { id } = await up.promise;
+      // documents go after the audio; a failure here must not lose the upload
+      if (docs.length) await addMeetingDocs(id, docs).catch(() => undefined);
       router.push(`/meetings/${id}`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "อัปโหลดไม่สำเร็จ");
@@ -97,14 +142,29 @@ export default function NewMeetingPage() {
       <PageTitle title="เริ่มประชุมใหม่" sub="เลือกวิธี แล้วระบบจะเขียนบันทึกการประชุม แยกว่าใครพูด และสรุปให้" />
 
       {/* method */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <motion.div whileHover={reduce ? undefined : { y: -2 }} className="rounded-2xl border-2 border-primary bg-primary/5 p-5">
-          <span className="mb-3 flex size-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <Upload className="size-5" />
-          </span>
-          <p className="text-lg font-semibold">แนบไฟล์</p>
-          <p className="text-sm text-muted-foreground">ไฟล์เสียงหรือวิดีโอที่อัดไว้แล้ว ยาวได้หลายชั่วโมง</p>
-        </motion.div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        {(
+          [
+            { m: "audio", icon: Upload, title: "แนบไฟล์เสียง", sub: "ไฟล์เสียงหรือวิดีโอที่อัดไว้แล้ว ยาวได้หลายชั่วโมง" },
+            { m: "teams", icon: MessagesSquare, title: "Transcript จาก Teams", sub: "ไฟล์ .docx หรือ .vtt ที่ดาวน์โหลดจาก Teams มีชื่อคนพูดแล้ว" },
+          ] as const
+        ).map(({ m, icon: Icon, title, sub }) => (
+          <motion.button
+            key={m}
+            type="button"
+            onClick={() => switchMode(m)}
+            aria-pressed={mode === m}
+            disabled={!!uploading}
+            whileHover={reduce ? undefined : { y: -2 }}
+            className={`rounded-2xl border-2 p-5 text-left transition-colors ${mode === m ? "border-primary bg-primary/5" : "border-border bg-card hover:border-primary/50"}`}
+          >
+            <span className={`mb-3 flex size-11 items-center justify-center rounded-xl ${mode === m ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary"}`}>
+              <Icon className="size-5" />
+            </span>
+            <p className="text-lg font-semibold">{title}</p>
+            <p className="text-sm text-muted-foreground">{sub}</p>
+          </motion.button>
+        ))}
         <motion.a
           href="/record"
           whileHover={reduce ? undefined : { y: -2 }}
@@ -128,8 +188,12 @@ export default function NewMeetingPage() {
             <div className="rounded-xl border border-dashed border-primary/40 bg-primary/[0.03]">
               <FileUploadStruc
                 key={pickerKey}
-                title="เลือกไฟล์ประชุม"
-                description="ลากไฟล์มาวาง หรือกดเพื่อเลือก เช่น .mp3 .m4a .wav .mp4"
+                title={mode === "teams" ? "เลือกไฟล์ Transcript จาก Teams" : "เลือกไฟล์ประชุม"}
+                description={
+                  mode === "teams"
+                    ? "ใน Teams เปิดการประชุม > Recap > Transcript > Download แล้วเลือก .docx หรือ .vtt"
+                    : "ลากไฟล์มาวาง หรือกดเพื่อเลือก เช่น .mp3 .m4a .wav .mp4"
+                }
                 onChange={pick}
               />
             </div>
@@ -140,7 +204,7 @@ export default function NewMeetingPage() {
               className="flex items-center gap-3 rounded-xl border bg-muted/40 p-4"
             >
               <span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <FileAudio className="size-5" />
+                {mode === "teams" ? <FileText className="size-5" /> : <FileAudio className="size-5" />}
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{file.name}</p>
@@ -155,9 +219,26 @@ export default function NewMeetingPage() {
           )}
           {fileErr && <p className="rounded-lg bg-red-500/10 px-4 py-3 text-sm text-red-700">{fileErr}</p>}
 
-          <div className="grid gap-6 md:grid-cols-2">
-            <SpeakerCount value={people} onChange={setPeople} disabled={!!uploading} />
-            <TrickyWords value={words} onChange={setWords} disabled={!!uploading} />
+          {mode === "audio" ? (
+            <div className="grid gap-6 md:grid-cols-2">
+              <SpeakerCount value={people} onChange={setPeople} disabled={!!uploading} />
+              <TrickyWords value={words} onChange={setWords} disabled={!!uploading} />
+            </div>
+          ) : (
+            <p className="rounded-lg bg-muted px-4 py-3 text-sm text-muted-foreground">
+              ใช้ข้อความและชื่อคนพูดจาก Teams ได้เลย ไม่ต้องถอดเสียงใหม่ ไม่ต้องรอคิว แก้ข้อความและชื่อได้ในหน้าบันทึก
+            </p>
+          )}
+
+          {/* meeting documents: agenda, papers */}
+          <div className="rounded-xl border p-4">
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <Paperclip className="size-4 text-primary" /> เอกสารประกอบการประชุม <span className="font-normal text-muted-foreground">(ไม่ใส่ก็ได้)</span>
+            </p>
+            <p className="mb-3 mt-0.5 text-xs text-muted-foreground">
+              แนบไฟล์วาระหรือเอกสารประกอบ (.docx) ระบบดึงวาระให้เอง และใช้ตรวจชื่อ ตัวเลข วันที่ ในสรุป
+            </p>
+            <DocPicker files={docs} onChange={setDocs} disabled={!!uploading} />
           </div>
 
           {/* agenda + template: optional, folded so the first screen stays short */}
@@ -203,7 +284,7 @@ export default function NewMeetingPage() {
           {uploading ? (
             <div className="rounded-xl bg-brand/10 p-4" aria-live="polite">
               <div className="mb-2 flex items-center justify-between text-sm font-medium">
-                <span>กำลังส่งไฟล์</span>
+                <span>{mode === "teams" ? "กำลังนำเข้า" : "กำลังส่งไฟล์"}</span>
                 <span className="tabular-nums">{Math.floor(uploading.pct)}%</span>
               </div>
               <Progress value={uploading.pct} className="[&_[data-slot=progress-indicator]]:bg-brand [&_[data-slot=progress-track]]:h-2" />
@@ -218,11 +299,11 @@ export default function NewMeetingPage() {
               onClick={start}
               className="h-12 w-full rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand/90"
             >
-              เริ่มเขียนบันทึก
+              {mode === "teams" ? "นำเข้า Transcript" : "เริ่มเขียนบันทึก"}
             </Button>
           )}
           {err && <p className="rounded-lg bg-red-500/10 px-4 py-3 text-sm text-red-700">{err}</p>}
-          {cfg && !cfg.speech.ok && (
+          {cfg && !cfg.speech.ok && mode === "audio" && (
             <p className="rounded-lg bg-red-500/10 px-4 py-3 text-sm text-red-700">ระบบถอดเสียงยังไม่พร้อม แจ้งผู้ดูแลระบบ</p>
           )}
         </CardContent>

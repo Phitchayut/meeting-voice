@@ -182,7 +182,11 @@ export default function MeetingPage() {
             )}
           </div>
           <TabsContent value="text" className="mt-4 flex flex-col gap-4">
-            <TimeUsed job={job} />
+            {job.source === "teams" ? (
+              <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">นำเข้าจาก Transcript ของ Teams · ข้อความและชื่อคนพูดมาจาก Teams ไม่ได้ถอดเสียงใหม่</p>
+            ) : (
+              <TimeUsed job={job} />
+            )}
             <PeopleBar jobId={id} result={result} busy={busy} run={run} />
             <Transcript jobId={id} result={result} busy={busy} run={run} showTime={showTime} />
           </TabsContent>
@@ -193,6 +197,7 @@ export default function MeetingPage() {
               hasSpeakers={(result.speakers ?? []).length > 0}
               agenda={result.agenda ?? []}
               defaultTemplate={job.options?.templateId}
+              docs={job.docs ?? []}
             />
           </TabsContent>
         </Tabs>

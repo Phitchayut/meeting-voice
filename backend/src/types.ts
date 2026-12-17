@@ -81,6 +81,10 @@ export interface JobView {
   parts: PartInfo[];
   error?: string;
   retryable?: boolean;
+  /** where the text came from: our own transcription (default) or a Teams transcript */
+  source?: 'audio' | 'teams';
+  /** meeting documents attached (names and sizes; the text is in docs.json) */
+  docs?: { name: string; chars: number }[];
 }
 
 export interface JobResult {

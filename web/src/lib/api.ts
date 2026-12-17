@@ -70,7 +70,13 @@ export interface Job {
   timings?: { prepare?: number; diarize?: number; transcribe?: number; merge?: number };
   /** status of the summary, when one ran since the backend started */
   summary?: 'idle' | 'running' | 'done' | 'error';
+  /** 'teams' = made from a Teams transcript (no audio) */
+  source?: 'audio' | 'teams';
+  /** meeting documents attached */
+  docs?: MeetingDocInfo[];
 }
+
+export interface MeetingDocInfo { name: string; chars: number }
 
 export interface Seg {
   start: number;
@@ -155,6 +161,54 @@ export function uploadFile(
   return { promise, abort: () => xhr.abort() };
 }
 
+/** Send a form with upload progress; resolves with the JSON answer. */
+function postForm<T>(path: string, fd: FormData, onProgress?: (loaded: number, total: number) => void): { promise: Promise<T>; abort: () => void } {
+  const xhr = new XMLHttpRequest();
+  const promise = new Promise<T>((resolve, reject) => {
+    xhr.open('POST', `${API}${path}`);
+    if (onProgress) xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded, e.total);
+    xhr.onload = () => {
+      try {
+        const b = JSON.parse(xhr.responseText);
+        if (xhr.status >= 200 && xhr.status < 300) resolve(b as T);
+        else reject(new Error(Array.isArray(b.message) ? b.message.join(', ') : (b.message ?? `ส่งไฟล์ไม่สำเร็จ (${xhr.status})`)));
+      } catch {
+        reject(new Error(`ส่งไฟล์ไม่สำเร็จ (${xhr.status})`));
+      }
+    };
+    xhr.onerror = () => reject(new Error('เชื่อมต่อ API ไม่ได้ ตรวจว่าเปิด backend แล้ว'));
+    xhr.onabort = () => reject(new Error('ยกเลิกการส่งไฟล์'));
+    xhr.send(fd);
+  });
+  return { promise, abort: () => xhr.abort() };
+}
+
+/** A meeting from a Teams transcript (.docx / .vtt), with meeting documents if any. */
+export function importTranscript(
+  transcript: File,
+  docs: File[],
+  o: { agenda?: string[]; templateId?: string },
+  onProgress?: (loaded: number, total: number) => void,
+) {
+  const fd = new FormData();
+  fd.append('lang', 'th');
+  fd.append('agenda', (o.agenda ?? []).join('\n'));
+  if (o.templateId) fd.append('templateId', o.templateId);
+  fd.append('transcript', transcript);
+  for (const d of docs) fd.append('docs', d);
+  return postForm<{ id: string; lines: number; speakers: number; agenda: string[] }>('/jobs/import', fd, onProgress);
+}
+
+/** Add meeting documents (agenda, papers). The agenda is filled from them when the meeting has none. */
+export function addMeetingDocs(id: string, docs: File[]) {
+  const fd = new FormData();
+  for (const d of docs) fd.append('docs', d);
+  return postForm<{ docs: MeetingDocInfo[]; agenda: string[]; agendaFilled: boolean }>(`/jobs/${id}/docs`, fd).promise;
+}
+export const listMeetingDocs = (id: string) => fetch(`${API}/jobs/${id}/docs`, { cache: 'no-store' }).then((r) => json<MeetingDocInfo[]>(r));
+export const removeMeetingDoc = (id: string, name: string) =>
+  fetch(`${API}/jobs/${id}/docs?name=${encodeURIComponent(name)}`, { method: 'DELETE' }).then((r) => json<{ docs: MeetingDocInfo[] }>(r));
+
 export const fmtDur = (sec: number) => {
   const s = Math.max(0, Math.round(sec));
   const h = Math.floor(s / 3600);
@@ -204,6 +258,9 @@ export interface ActionItem { task: string; owner: string; due: string }
 export interface AgendaSummary { no: string; title: string; discussion: string[]; resolution: string; actions: ActionItem[] }
 export interface MeetingSummary {
   kind: 'agenda' | 'topic';
+  title?: string;
+  when?: string;
+  place?: string;
   overview: string;
   attendees: string[];
   agendas: AgendaSummary[];
@@ -251,6 +308,10 @@ export interface Template {
   attendees: boolean;
   sections: string[];
   instructions: string;
+  /** name who said what in the summary (usually off) */
+  speakers: boolean;
+  /** Word file look */
+  layout: 'standard' | 'tonnamm';
   isDefault?: boolean;
 }
 export const listTemplates = () => fetch(`${API}/templates`, { cache: 'no-store' }).then((r) => json<Template[]>(r));

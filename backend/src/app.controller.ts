@@ -11,12 +11,14 @@ import {
   Query,
   Res,
   UploadedFile,
+  UploadedFiles,
   UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileFieldsInterceptor, FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { randomUUID } from 'crypto';
 import type { Response } from 'express';
-import { diskStorage } from 'multer';
+import { diskStorage, memoryStorage } from 'multer';
+import { docText, parseTranscriptFile } from './import';
 import { extname, join } from 'path';
 import { ACCEPT_EXT, cfg, maxPartSeconds } from './config';
 import { diarizeAvailable } from './diarize';
@@ -27,6 +29,9 @@ import { parseAgenda, parseOptions } from './options';
 import { SummaryService } from './summary.service';
 import { Template, TemplatesService } from './templates.service';
 import { JobOptions, Seg } from './types';
+
+/** largest transcript or meeting document (MB); a Teams transcript of 4 hours is about 4 MB */
+const DOC_MAX_MB = 50;
 
 // multer reads file names as latin1; Thai names need to be decoded as UTF-8
 const fixName = (n: string) => Buffer.from(n, 'latin1').toString('utf8');
@@ -241,6 +246,65 @@ export class AppController {
       options,
     );
     return { id: job.id };
+  }
+
+  /**
+   * A meeting from a Teams transcript (.docx / .vtt / .txt), with meeting documents if any.
+   * No audio: the job is done at once and can be summarized.
+   */
+  @Post('jobs/import')
+  @UseInterceptors(
+    FileFieldsInterceptor(
+      [
+        { name: 'transcript', maxCount: 1 },
+        { name: 'docs', maxCount: 10 },
+      ],
+      { storage: memoryStorage(), limits: { fileSize: DOC_MAX_MB * 1024 * 1024, files: 11 } },
+    ),
+  )
+  async importTranscript(
+    @UploadedFiles() files: { transcript?: Express.Multer.File[]; docs?: Express.Multer.File[] } | undefined,
+    @Body() body: Record<string, string | undefined>,
+  ) {
+    const tf = files?.transcript?.[0];
+    if (!tf) throw new BadRequestException('ไม่พบไฟล์ Transcript (ส่งในฟิลด์ชื่อ transcript)');
+    let options: JobOptions;
+    let t: ReturnType<typeof parseTranscriptFile>;
+    let docs: { name: string; text: string }[];
+    try {
+      options = parseOptions(body);
+      t = parseTranscriptFile(fixName(tf.originalname), tf.buffer);
+      docs = (files?.docs ?? []).map((f) => ({ name: fixName(f.originalname), text: docText(fixName(f.originalname), f.buffer) }));
+    } catch (e) {
+      throw new BadRequestException(e instanceof Error ? e.message : String(e));
+    }
+    const job = await this.jobs.createFromTranscript(fixName(tf.originalname), tf.size, t, options);
+    const added = docs.length ? await this.jobs.addDocs(job.id, docs) : undefined;
+    return { id: job.id, lines: t.segments.length, speakers: t.speakers.length, agenda: added?.agenda ?? options.agenda ?? [] };
+  }
+
+  /** Meeting documents (agenda, papers): .docx / .txt. Fills the agenda when the meeting has none. */
+  @Post('jobs/:id/docs')
+  @UseInterceptors(FilesInterceptor('docs', 10, { storage: memoryStorage(), limits: { fileSize: DOC_MAX_MB * 1024 * 1024 } }))
+  async addDocs(@Param('id') id: string, @UploadedFiles() files: Express.Multer.File[] | undefined) {
+    if (!files?.length) throw new BadRequestException('ไม่พบไฟล์ (ส่งในฟิลด์ชื่อ docs)');
+    let docs: { name: string; text: string }[];
+    try {
+      docs = files.map((f) => ({ name: fixName(f.originalname), text: docText(fixName(f.originalname), f.buffer) }));
+    } catch (e) {
+      throw new BadRequestException(e instanceof Error ? e.message : String(e));
+    }
+    return this.jobs.addDocs(id, docs);
+  }
+
+  @Get('jobs/:id/docs')
+  async listDocs(@Param('id') id: string) {
+    return (await this.jobs.getDocs(id)).map((d) => ({ name: d.name, chars: d.chars }));
+  }
+
+  @Delete('jobs/:id/docs')
+  removeDoc(@Param('id') id: string, @Query('name') name: string) {
+    return this.jobs.removeDoc(id, String(name ?? ''));
   }
 
   @Get('jobs')

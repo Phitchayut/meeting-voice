@@ -5,6 +5,7 @@ import { promises as fs } from 'fs';
 import { join } from 'path';
 import { cfg, maxPartSeconds } from './config';
 import { buildSpeakers, diarize, diarizeAvailable, pruneTinySpeakers, speakerSegments, Tok } from './diarize';
+import { agendaFromText, ImportedTranscript, MeetingDoc } from './import';
 import { cutWav, detectPauses, extractAudio, planCuts, probe } from './media';
 import { DiarSeg, JobOptions, JobResult, JobView, ModeKey, PartInfo, Seg } from './types';
 
@@ -92,6 +93,99 @@ export class JobsService implements OnModuleInit {
     this.ctxs.set(id, { dir: join(this.workDir, id), upload: file.path, files: [], results: new Map() });
     this.enqueue(job, () => this.prepareAndRun(job));
     return job;
+  }
+
+  /**
+   * A meeting from a Teams transcript: the text and the speakers are already there,
+   * so there is no audio, no queue and no speech server. The job is done at once.
+   */
+  async createFromTranscript(fileName: string, size: number, t: ImportedTranscript, options: JobOptions): Promise<JobView> {
+    const id = randomUUID();
+    const now = Date.now();
+    const job: JobView = {
+      id,
+      fileName: t.title ? `${t.title}.docx` : fileName,
+      sizeBytes: size,
+      createdAt: now,
+      startedAt: now,
+      finishedAt: now,
+      stage: 'done',
+      percent: 100,
+      message: 'เสร็จแล้ว',
+      durationSec: t.durationSec,
+      notes: [`นำเข้าจาก Transcript ของ Teams: ${t.segments.length} บรรทัด ${t.speakers.length} คน`, ...(t.dateLine ? [`วันที่ใน Transcript: ${t.dateLine}`] : [])],
+      options,
+      parts: [],
+      source: 'teams',
+    };
+    const result: JobResult = {
+      durationSec: t.durationSec,
+      segments: t.segments,
+      text: t.segments.map((s) => s.text).join('\n'),
+      speakers: t.speakers,
+      agenda: options.agenda ?? [],
+    };
+    const out = join(this.jobsDir, id);
+    await fs.mkdir(out, { recursive: true });
+    await fs.writeFile(join(out, 'result.json'), JSON.stringify(result));
+    await fs.writeFile(join(out, 'job.json'), JSON.stringify(job));
+    this.jobs.set(id, job);
+    return job;
+  }
+
+  // ---------- meeting documents (agenda, papers) ----------
+
+  private docsFile(id: string) {
+    return join(this.jobsDir, id, 'docs.json');
+  }
+
+  async getDocs(id: string): Promise<MeetingDoc[]> {
+    this.get(id);
+    try {
+      return JSON.parse(await fs.readFile(this.docsFile(id), 'utf8')) as MeetingDoc[];
+    } catch {
+      return [];
+    }
+  }
+
+  private async saveDocs(job: JobView, docs: MeetingDoc[]) {
+    await fs.mkdir(join(this.jobsDir, job.id), { recursive: true });
+    await fs.writeFile(this.docsFile(job.id), JSON.stringify(docs));
+    job.docs = docs.map((d) => ({ name: d.name, chars: d.chars }));
+    // a running job writes job.json itself when it ends; a done one needs it now
+    if (job.stage === 'done') await fs.writeFile(join(this.jobsDir, job.id, 'job.json'), JSON.stringify(job));
+  }
+
+  /**
+   * Add documents. When the meeting has no agenda yet, the agenda is read from an agenda table in them.
+   * Returns the documents and the agenda now in use.
+   */
+  async addDocs(id: string, files: { name: string; text: string }[]): Promise<{ docs: { name: string; chars: number }[]; agenda: string[]; agendaFilled: boolean }> {
+    const job = this.get(id);
+    const docs = (await this.getDocs(id)).filter((d) => !files.some((f) => f.name === d.name));
+    for (const f of files) docs.push({ name: f.name.slice(0, 200), chars: f.text.length, text: f.text.slice(0, 400_000), addedAt: Date.now() });
+    if (docs.length > 10) throw new BadRequestException('แนบเอกสารได้ไม่เกิน 10 ไฟล์ต่อประชุม');
+    await this.saveDocs(job, docs);
+
+    let agenda = job.stage === 'done' ? ((await this.getResult(id)).agenda ?? []) : (job.options.agenda ?? []);
+    let agendaFilled = false;
+    if (!agenda.length) {
+      const found = files.map((f) => agendaFromText(f.text)).find((a) => a.length) ?? [];
+      if (found.length) {
+        agenda = found;
+        agendaFilled = true;
+        if (job.stage === 'done') await this.setAgenda(id, found);
+        else job.options.agenda = found;
+      }
+    }
+    return { docs: job.docs ?? [], agenda, agendaFilled };
+  }
+
+  async removeDoc(id: string, name: string) {
+    const job = this.get(id);
+    const docs = (await this.getDocs(id)).filter((d) => d.name !== name);
+    await this.saveDocs(job, docs);
+    return { docs: job.docs ?? [] };
   }
 
   get(id: string): JobView {

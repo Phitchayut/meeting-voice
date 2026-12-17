@@ -98,12 +98,17 @@ function AgendaCard({
           </div>
 
           <div>
-            <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><MessageSquareText className="size-3.5" /> สิ่งที่คุยกัน</p>
+            <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+              <MessageSquareText className="size-3.5" /> สิ่งที่คุยกัน
+              <span className="font-normal">· บรรทัดแรกคือหัวข้อ ขึ้นบรรทัดใหม่เพื่อใส่รายละเอียด</span>
+            </p>
             <ListEdit items={a.discussion} label="สิ่งที่คุย" addLabel="เพิ่มประเด็น" onChange={(discussion) => set({ discussion })} />
           </div>
 
           <div className={cn("rounded-xl border-l-4 p-3", noResolution ? "border-border bg-muted/40" : "border-brand bg-orange-50")}>
-            <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-orange-800"><Gavel className="size-3.5" /> มติที่ประชุม</p>
+            <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-orange-800">
+              <Gavel className="size-3.5" /> มติที่ประชุม <span className="font-normal">· หลายมติ ให้ขึ้นบรรทัดใหม่</span>
+            </p>
             <Grow value={a.resolution} label={`มติของ${unit} ${a.no}`} placeholder="พิมพ์มติ เช่น ที่ประชุมมีมติอนุมัติ..." onChange={(v) => set({ resolution: v })} className="font-medium" />
             <div className="mt-2 flex flex-wrap gap-1.5">
               {QUICK.map((q) => (
@@ -163,7 +168,21 @@ export default function SummaryEditor({ data, onChange }: { data: MeetingSummary
       {/* overview */}
       <Card>
         <CardContent className="flex flex-col gap-3">
-          <p className="text-xs font-semibold text-muted-foreground">ภาพรวม</p>
+          <div className="grid gap-2 sm:grid-cols-[auto_1fr] sm:items-start sm:gap-x-3">
+            {(
+              [
+                ["title", "ชื่อการประชุม", "เช่น คณะอนุกรรมการ... ครั้งที่ 1/2569"],
+                ["when", "วันและเวลา", "เช่น วันพุธที่ 9 ธันวาคม 2569 เวลา 13.30 น."],
+                ["place", "สถานที่", "เช่น ห้องประชุม 6-4 และผ่าน Microsoft Teams"],
+              ] as const
+            ).map(([k, label, ph]) => (
+              <div key={k} className="contents">
+                <p className="pt-1.5 text-xs font-semibold text-muted-foreground">{label}</p>
+                <Grow value={data[k] ?? ""} label={label} placeholder={ph} onChange={(v) => set({ [k]: v || undefined })} />
+              </div>
+            ))}
+          </div>
+          <p className="border-t pt-3 text-xs font-semibold text-muted-foreground">ภาพรวม</p>
           <Grow value={data.overview} label="ภาพรวม" onChange={(v) => set({ overview: v })} />
           {data.attendees.length > 0 || data.kind === "agenda" ? (
             <div>

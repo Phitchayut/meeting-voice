@@ -19,10 +19,30 @@ export interface Template {
   sections: string[];
   /** free text for the AI, e.g. "สั้นที่สุด ไม่เกิน 3 ประเด็น" */
   instructions: string;
+  /** name who said what ("คุณเอเสนอว่า...") or write it as the meeting ("ที่ประชุมหารือ...", the usual way) */
+  speakers: boolean;
+  /** how the Word file looks: 'standard' (blue/orange report) or 'tonnamm' (the DEV-Tonnamm form) */
+  layout: 'standard' | 'tonnamm';
   isDefault?: boolean;
 }
 
-const SEED: Template[] = [
+/** The DEV-Tonnamm form: ประเด็นที่ N > ประเด็นหารือ (point + details) > มติที่ประชุม (numbered). */
+const TONNAMM: Template = {
+  id: 'dev-tonnamm',
+  name: 'DEV-Tonnamm',
+  note: 'รายงานการประชุมแบบฟอร์มทีม DEV: ประเด็นหารือ และมติที่ประชุม',
+  tone: 'ทางการ',
+  byAgenda: false,
+  attendees: true,
+  sections: [],
+  instructions:
+    'ทุกประเด็นต้องมีทั้งประเด็นหารือและมติที่ประชุม ประเด็นหารือแต่ละข้อให้บรรทัดแรกเป็นเรื่องที่หารือสั้นๆ แล้วใส่รายละเอียดย่อยในบรรทัดถัดไป ' +
+    'มติที่ประชุมเขียนเป็นข้อๆ ขึ้นต้นด้วย "ที่ประชุม..." เช่น "ที่ประชุมรับทราบ" หรือ "ที่ประชุมมีมติเห็นชอบ..." ถ้าไม่มีมติให้เขียนว่า "ที่ประชุมรับทราบ"',
+  speakers: false,
+  layout: 'tonnamm',
+};
+
+const SEED: Template[] = ([
   {
     id: 'general',
     name: 'ประชุมทั่วไป',
@@ -64,7 +84,11 @@ const SEED: Template[] = [
     sections: [],
     instructions: 'ทุกส่วนให้สั้นที่สุด ภาพรวมไม่เกิน 2 ประโยค ประเด็นไม่เกิน 3 ข้อ แต่ละข้อไม่เกิน 2 บรรทัด',
   },
-];
+] as Omit<Template, 'speakers' | 'layout'>[]).map((t) => ({ speakers: false, layout: 'standard' as const, ...t }));
+SEED.push(TONNAMM);
+
+/** Templates saved before the speakers / layout options existed get the defaults. */
+const withDefaults = (t: Partial<Template>): Template => ({ speakers: false, layout: 'standard', ...t }) as Template;
 
 const clean = (b: Partial<Template>, base?: Template): Template => {
   const name = String(b.name ?? base?.name ?? '').trim().slice(0, 80);
@@ -82,6 +106,8 @@ const clean = (b: Partial<Template>, base?: Template): Template => {
     attendees: typeof b.attendees === 'boolean' ? b.attendees : (base?.attendees ?? true),
     sections,
     instructions: String(b.instructions ?? base?.instructions ?? '').trim().slice(0, 1000),
+    speakers: typeof b.speakers === 'boolean' ? b.speakers : (base?.speakers ?? false),
+    layout: b.layout === 'tonnamm' || b.layout === 'standard' ? b.layout : (base?.layout ?? 'standard'),
     isDefault: base?.isDefault,
   };
 };
@@ -95,7 +121,12 @@ export class TemplatesService implements OnModuleInit {
 
   async onModuleInit() {
     try {
-      this.list = JSON.parse(await fs.readFile(this.file, 'utf8')) as Template[];
+      this.list = (JSON.parse(await fs.readFile(this.file, 'utf8')) as Partial<Template>[]).map(withDefaults);
+      // a template shipped after this list was first saved (added once; deleting it later is respected)
+      if (!this.list.some((t) => t.id === TONNAMM.id) && !(await this.wasRemoved(TONNAMM.id))) {
+        this.list.push({ ...TONNAMM });
+        await this.save();
+      }
     } catch {
       this.list = SEED.map((t) => ({ ...t }));
       await this.save();
@@ -105,6 +136,18 @@ export class TemplatesService implements OnModuleInit {
   private async save() {
     await fs.mkdir(cfg.dataDir, { recursive: true });
     await fs.writeFile(this.file, JSON.stringify(this.list, null, 2));
+  }
+
+  /** ids of shipped templates a person deleted, so they are not added back */
+  private get removedFile() {
+    return join(cfg.dataDir, 'templates-removed.json');
+  }
+  private async wasRemoved(id: string) {
+    try {
+      return (JSON.parse(await fs.readFile(this.removedFile, 'utf8')) as string[]).includes(id);
+    } catch {
+      return false;
+    }
   }
 
   all() {
@@ -145,6 +188,16 @@ export class TemplatesService implements OnModuleInit {
     if (this.list.length <= 1) throw new BadRequestException('ต้องมี Template อย่างน้อย 1 แบบ');
     this.list = this.list.filter((x) => x.id !== id);
     await this.save();
+    if (SEED.some((s) => s.id === id)) {
+      const removed = new Set<string>();
+      try {
+        for (const r of JSON.parse(await fs.readFile(this.removedFile, 'utf8')) as string[]) removed.add(r);
+      } catch {
+        /* none yet */
+      }
+      removed.add(id);
+      await fs.writeFile(this.removedFile, JSON.stringify([...removed]));
+    }
     return { ok: true };
   }
 }

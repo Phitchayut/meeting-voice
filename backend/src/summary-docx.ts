@@ -22,7 +22,7 @@ import {
   VerticalAlign,
   WidthType,
 } from 'docx';
-import { MeetingSummary } from './summary-format';
+import { MeetingSummary, resolutions, splitPoint } from './summary-format';
 
 const FONT = process.env.DOCX_FONT ?? 'TH Sarabun New';
 const BLUE = '1D4ED8';
@@ -61,6 +61,9 @@ const label = (text: string, color = BLUE) =>
 
 const bullet = (text: string) =>
   new Paragraph({ children: [run(text)], numbering: { reference: 'dots', level: 0 }, spacing: { after: 40 } });
+
+const subBullet = (text: string) =>
+  new Paragraph({ children: [run(text)], numbering: { reference: 'dots', level: 1 }, spacing: { after: 40 } });
 
 const numbered = (text: string, ref: string) =>
   new Paragraph({ children: [run(text)], numbering: { reference: ref, level: 0 }, spacing: { after: 40 } });
@@ -124,7 +127,10 @@ export async function summaryDocx(s: MeetingSummary | undefined, text: string, i
   const date = new Date(info.createdAt).toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
   const body: (Paragraph | Table)[] = [
     new Paragraph({ alignment: AlignmentType.CENTER, children: [run('รายงานการประชุม', { bold: true, size: 44, color: BLUE })], spacing: { after: 60 } }),
-    new Paragraph({ alignment: AlignmentType.CENTER, children: [run(info.title, { bold: true, size: 36 })], spacing: { after: 60 } }),
+    new Paragraph({ alignment: AlignmentType.CENTER, children: [run(s?.title || info.title, { bold: true, size: 36 })], spacing: { after: 60 } }),
+    ...(s?.when || s?.place
+      ? [new Paragraph({ alignment: AlignmentType.CENTER, children: [run([s.when, s.place].filter(Boolean).join('  ·  '), { color: GREY })], spacing: { after: 60 } })]
+      : []),
     new Paragraph({
       alignment: AlignmentType.CENTER,
       children: [
@@ -155,8 +161,15 @@ export async function summaryDocx(s: MeetingSummary | undefined, text: string, i
 
     for (const a of s.agendas) {
       body.push(heading(`${unit} ${a.no}  ${a.title}`));
-      if (a.discussion.length) body.push(label('สาระสำคัญ'), ...a.discussion.map(bullet));
-      body.push(resolutionBox(a.resolution));
+      if (a.discussion.length) {
+        body.push(label('สาระสำคัญ'));
+        for (const d of a.discussion) {
+          const { head, details } = splitPoint(d);
+          body.push(bullet(head), ...details.map(subBullet));
+        }
+      }
+      const res = resolutions(a.resolution);
+      body.push(resolutionBox(res.length > 1 ? res.map((r, i) => `${i + 1}) ${r}`).join('  ') : (res[0] ?? '')));
       if (a.actions.length) {
         body.push(label('งานที่ต้องทำ'), actionTable(a.actions.map((t, i) => ({ no: String(i + 1), ...t }))));
       }
@@ -203,7 +216,13 @@ export async function summaryDocx(s: MeetingSummary | undefined, text: string, i
     styles: { default: { document: { run: { font: FONT, size: BODY } } } },
     numbering: {
       config: [
-        { reference: 'dots', levels: [{ level: 0, format: LevelFormat.BULLET, text: '•', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 540, hanging: 270 } } } }] },
+        {
+          reference: 'dots',
+          levels: [
+            { level: 0, format: LevelFormat.BULLET, text: '•', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 540, hanging: 270 } } } },
+            { level: 1, format: LevelFormat.BULLET, text: '–', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 1080, hanging: 270 } } } },
+          ],
+        },
         { reference: 'people', levels: [{ level: 0, format: LevelFormat.DECIMAL, text: '%1.', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 540, hanging: 360 } } } }] },
       ],
     },

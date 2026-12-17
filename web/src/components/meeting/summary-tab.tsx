@@ -8,15 +8,16 @@ import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy, Download, FileText, ListOrdered, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
+import { Check, Copy, Download, FileText, ListOrdered, Loader2, Paperclip, RefreshCw, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import AgendaEditor from "./agenda-editor";
+import { MeetingDocs } from "./meeting-docs";
 import SummaryChat from "./summary-chat";
 import SummaryEditor from "./summary-editor";
 import TemplatePicker from "./template-picker";
 import {
-  cancelSummary, getSummary, listTemplates, MeetingSummary, setAgenda, startSummary, Summary,
+  cancelSummary, getSummary, listTemplates, MeetingDocInfo, MeetingSummary, setAgenda, startSummary, Summary,
   summaryDownloadUrl, Template, updateSummary,
 } from "@/lib/api";
 
@@ -26,13 +27,16 @@ export default function SummaryTab({
   hasSpeakers,
   agenda: agenda0,
   defaultTemplate,
+  docs: docs0 = [],
 }: {
   jobId: string;
   editedAt?: number;
   hasSpeakers: boolean;
   agenda: string[];
   defaultTemplate?: string;
+  docs?: MeetingDocInfo[];
 }) {
+  const [docs, setDocs] = useState<MeetingDocInfo[]>(docs0);
   const reduce = useReducedMotion();
   const [s, setS] = useState<Summary | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -141,6 +145,12 @@ export default function SummaryTab({
             <p className="mb-1 flex items-center gap-1.5 font-semibold"><ListOrdered className="size-4 text-primary" /> วาระการประชุม</p>
             <p className="mb-3 text-xs text-muted-foreground">ไม่มีวาระก็ได้ ระบบจะแบ่งเป็นประเด็นตามเรื่องที่คุยให้เอง</p>
             <AgendaEditor items={agenda} onChange={setAgendaItems} />
+          </section>
+
+          <section>
+            <p className="mb-1 flex items-center gap-1.5 font-semibold"><Paperclip className="size-4 text-primary" /> เอกสารประกอบการประชุม</p>
+            <p className="mb-3 text-xs text-muted-foreground">ไม่ใส่ก็ได้ แนบวาระหรือเอกสารประกอบ (.docx) ระบบดึงวาระให้ถ้ายังไม่มี และใช้ตรวจชื่อ ตัวเลข วันที่ในสรุป</p>
+            <MeetingDocs jobId={jobId} docs={docs} onChange={setDocs} onAgenda={setAgendaItems} />
           </section>
 
           <section>
