@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ChevronDown, Clock, Copy, Download, Timer, Users } from "lucide-react";
+import { ChevronDown, Clock, Copy, Download, Server, Timer, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -132,6 +132,11 @@ export default function MeetingPage() {
               <span className="flex items-center gap-1"><Timer className="size-3.5" />ถอดเสียง {fmtSpan(jobTimes(job).work)}</span>
             ) : null}
             {result?.speakers?.length ? <span className="flex items-center gap-1"><Users className="size-3.5" />{result.speakers.length} คน</span> : null}
+            {job.options?.workerModel && (
+              <span className="flex items-center gap-1">
+                <Server className="size-3.5" />{[job.options.workerName, job.options.workerModel].filter(Boolean).join(" · ")}
+              </span>
+            )}
           </p>
         </div>
         {result && tab === "text" && (

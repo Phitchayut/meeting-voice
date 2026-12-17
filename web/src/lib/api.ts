@@ -23,6 +23,9 @@ export interface Options {
   lang: string;
   /** left out = the admin's choice in ตั้งค่าระบบ */
   mode?: ModeKey;
+  workerId?: string;
+  workerName?: string;
+  workerModel?: string;
   pnc?: boolean;
   itn?: boolean;
   partMinutes?: number;
@@ -134,6 +137,8 @@ export function uploadFile(
     const fd = new FormData();
     fd.append('lang', o.lang);
     if (o.mode) fd.append('mode', o.mode);
+    if (o.workerId) fd.append('workerId', o.workerId);
+    if (o.workerModel) fd.append('workerModel', o.workerModel);
     if (o.pnc !== undefined) fd.append('pnc', String(o.pnc));
     if (o.itn !== undefined) fd.append('itn', String(o.itn));
     if (o.partMinutes !== undefined) fd.append('partMinutes', String(o.partMinutes));
@@ -356,3 +361,38 @@ export const getSystemSettings = () =>
   fetch(`${API}/settings`, { cache: 'no-store' }).then((r) => json<{ settings: SystemSettings; engines: Engine[] }>(r));
 export const putSystemSettings = (s: Partial<SystemSettings>) =>
   sendJson<{ settings: SystemSettings; engines: Engine[] }>('PUT', '/settings', s);
+
+export interface WorkerChoice {
+  id: string;
+  name: string;
+  models: string[];
+  defaultModel: string;
+  device?: 'cpu' | 'cuda';
+  reason?: string;
+}
+
+export interface WorkerSettings extends WorkerChoice {
+  url: string;
+  tlsName?: string;
+  fromEnvironment: boolean;
+  hasToken: boolean;
+  hasCa: boolean;
+}
+
+export interface WorkerSettingsDraft {
+  id?: string;
+  name: string;
+  url: string;
+  tlsName: string;
+  defaultModel: string;
+  token: string;
+  caPem: string;
+  clearCa: boolean;
+}
+
+export const getWorkers = () =>
+  fetch(`${API}/workers`, { cache: 'no-store' }).then((r) => json<{ workers: WorkerChoice[]; visaiOk: boolean }>(r));
+export const getWorkerSettings = () =>
+  fetch(`${API}/settings/workers`, { cache: 'no-store' }).then((r) => json<WorkerSettings[]>(r));
+export const putWorkerSettings = (worker: WorkerSettingsDraft) =>
+  sendJson<WorkerSettings[]>('PUT', '/settings/workers', worker);

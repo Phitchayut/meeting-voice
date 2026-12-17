@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { FileFieldsInterceptor, FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { randomUUID } from 'crypto';
+import { rm } from 'fs/promises';
 import type { Response } from 'express';
 import { diskStorage, memoryStorage } from 'multer';
 import { docText, parseTranscriptFile } from './import';
@@ -24,11 +25,13 @@ import { ACCEPT_EXT, cfg, maxPartSeconds } from './config';
 import { diarizeAvailable } from './diarize';
 import { hms, JobsService } from './jobs.service';
 import { LIVE_NAMES, liveEngine, typhoonAvailable } from './live-typhoon';
+import { meetingFlowStatus, probeWorker } from './meetingflow-worker';
 import { engines, getSettings, saveSettings, Settings } from './settings';
 import { parseAgenda, parseOptions } from './options';
 import { SummaryService } from './summary.service';
 import { Template, TemplatesService } from './templates.service';
 import { JobOptions, Seg } from './types';
+import { saveWorkerDestination, WorkerDestination, workerDestinations, WORKER_MODEL_ID } from './worker-destinations';
 
 /** largest transcript or meeting document (MB); a Teams transcript of 4 hours is about 4 MB */
 const DOC_MAX_MB = 50;
@@ -85,15 +88,14 @@ export class AppController {
   // ---------- system settings (engines / models) ----------
 
   private async engineList() {
-    const sp = await this.speechStatus();
-    let speechLive = false;
-    try {
-      const r = await fetch(`${cfg.speechUrl}/health`, { signal: AbortSignal.timeout(3000) });
-      speechLive = ((await r.json()) as { live?: boolean }).live === true;
-    } catch {
-      /* speech server down */
-    }
-    return engines({ typhoon: typhoonAvailable(), diarize: diarizeAvailable(), speechOk: sp.ok, speechLive });
+    const [visai, meetingFlow] = await Promise.all([this.visaiStatus(), meetingFlowStatus()]);
+    return engines({
+      typhoon: typhoonAvailable(),
+      diarize: diarizeAvailable(),
+      speechOk: visai.ok,
+      speechLive: visai.streaming,
+      meetingFlow,
+    });
   }
 
   @Get('settings')
@@ -109,6 +111,42 @@ export class AppController {
     } catch (e) {
       throw new BadRequestException(e instanceof Error ? e.message : String(e));
     }
+  }
+
+  @Get('workers')
+  async availableWorkers() {
+    const [visai, workers] = await Promise.all([
+      this.visaiStatus(),
+      Promise.all(workerDestinations().map(async (worker) => ({
+        id: worker.id, name: worker.name, defaultModel: worker.defaultModel, ...await probeWorker(worker),
+      }))),
+    ]);
+    return { workers, visaiOk: visai.ok };
+  }
+
+  @Get('settings/workers')
+  async workerSettings() {
+    return Promise.all(workerDestinations().map(async (worker) => ({
+      id: worker.id,
+      name: worker.name,
+      url: worker.url,
+      tlsName: worker.tlsName,
+      defaultModel: worker.defaultModel,
+      fromEnvironment: worker.fromEnvironment ?? false,
+      hasToken: !!(worker.token || worker.tokenFile),
+      hasCa: !!(worker.caPem || worker.caFile),
+      ...await probeWorker(worker),
+    })));
+  }
+
+  @Put('settings/workers')
+  async putWorkerSettings(@Body() input: Record<string, unknown>) {
+    try {
+      saveWorkerDestination(input ?? {});
+    } catch (e) {
+      throw new BadRequestException(e instanceof Error ? e.message : String(e));
+    }
+    return this.workerSettings();
   }
 
   // ---------- summary templates ----------
@@ -179,6 +217,7 @@ export class AppController {
   @Get('config')
   async config() {
     const speech = await this.speechStatus();
+    const worker = getSettings().fileEngine === 'meetingflow-worker';
     const maxPart = maxPartSeconds();
     return {
       accept: ACCEPT_EXT,
@@ -186,7 +225,7 @@ export class AppController {
         maxUploadMb: cfg.maxUploadMb,
         speechMaxAudioS: cfg.speechMaxAudioS,
         speechMaxBodyMb: cfg.speechMaxBodyMb,
-        speechDecodeTimeoutS: cfg.speechDecodeTimeoutS,
+        speechDecodeTimeoutS: worker ? cfg.meetingFlowWorker.timeoutS : cfg.speechDecodeTimeoutS,
         defaultPartMin: cfg.defaultPartMin,
         minPartMin: cfg.minPartMin,
         maxPartMin: Math.floor(maxPart / 60),
@@ -203,9 +242,9 @@ export class AppController {
         `ไฟล์ที่อัปโหลดได้สูงสุด ${cfg.maxUploadMb.toLocaleString('en-US')} MB`,
         `ระบบดึงเฉพาะเสียงออกจากวิดีโอก่อน จึงไม่ติดขีดจำกัดขนาดไฟล์ ${cfg.speechMaxBodyMb} MB ของเซิร์ฟเวอร์ถอดเสียง`,
         `เสียงที่ยาวกว่าท่อนที่ตั้งไว้ (ตั้งได้ 1-${Math.floor(maxPart / 60)} นาที) จะถูกตัดเป็นท่อน โดยตัดตรงจุดเงียบ`,
-        `เซิร์ฟเวอร์ถอดเสียงรับเสียงได้ท่อนละไม่เกิน ${hms(cfg.speechMaxAudioS)} และถอดแต่ละท่อนได้ไม่เกิน ${cfg.speechDecodeTimeoutS / 60} นาที`,
+        `เซิร์ฟเวอร์ถอดเสียงรับเสียงได้ท่อนละไม่เกิน ${hms(cfg.speechMaxAudioS)} และรอผลแต่ละท่อนได้ไม่เกิน ${hms(worker ? cfg.meetingFlowWorker.timeoutS : cfg.speechDecodeTimeoutS)}`,
         'ถอดทีละท่อนตามลำดับ ท่อนไหนพลาดจะลองใหม่เองสูงสุด 3 ครั้ง',
-        'ถ้าโหมด Normal/Performance เกิดคำวนซ้ำ ระบบถอดท่อนนั้นใหม่ด้วย Flash ให้อัตโนมัติ',
+        ...(worker ? [] : ['ถ้าโหมด Normal/Performance เกิดคำวนซ้ำ ระบบถอดท่อนนั้นใหม่ด้วย Flash ให้อัตโนมัติ']),
         'แยกคนพูด (ถ้าเปิด): ทำกับเสียงทั้งไฟล์ก่อนตัดท่อน เพื่อให้ "ผู้พูด 1" เป็นคนเดิมทุกท่อน แล้วจับคู่กับข้อความตามเวลา',
         'ถ้าคนสองคนพูดอยู่ในประโยคเดียวกัน ระบบติดป้ายให้คนที่พูดนานกว่า แก้เองได้ในหน้าผลลัพธ์',
         'หลังถอดเสร็จ แก้ชื่อผู้พูด รวมผู้พูดที่ซ้ำกัน และเปลี่ยนผู้พูดรายบรรทัดได้',
@@ -230,20 +269,43 @@ export class AppController {
       },
     }),
   )
-  create(
+  async create(
     @UploadedFile() file: Express.Multer.File | undefined,
     @Body() body: Record<string, string | undefined>,
   ) {
     if (!file) throw new BadRequestException('ไม่พบไฟล์ (ส่งในฟิลด์ชื่อ file)');
     let options: JobOptions;
+    let destination: WorkerDestination | undefined;
     try {
       options = parseOptions(body);
+      const { workerId, workerModel } = body;
+      if (workerId === 'visai' && workerModel === undefined) {
+        delete options.workerId;
+        delete options.workerName;
+        delete options.workerModel;
+      } else if (workerId !== undefined || workerModel !== undefined) {
+        if (typeof workerId !== 'string' || typeof workerModel !== 'string' || !WORKER_MODEL_ID.test(workerModel)) {
+          throw new Error('เลือกปลายทางและโมเดลให้ครบ');
+        }
+        destination = workerDestinations().find((worker) => worker.id === workerId);
+        if (!destination) throw new Error('ไม่พบปลายทางที่เลือก');
+        const status = await probeWorker(destination);
+        if (!status.models.includes(workerModel)) {
+          throw new Error(status.reason ?? `โมเดล ${workerModel} ยังไม่พร้อมบน ${destination.name}`);
+        }
+        options.workerId = destination.id;
+        options.workerName = destination.name;
+        options.workerModel = workerModel;
+      }
     } catch (e) {
+      await rm(file.path, { force: true });
       throw new BadRequestException(e instanceof Error ? e.message : String(e));
     }
     const job = this.jobs.create(
       { path: file.path, originalname: fixName(file.originalname), size: file.size },
       options,
+      undefined,
+      destination,
     );
     return { id: job.id };
   }
@@ -272,7 +334,7 @@ export class AppController {
     let t: ReturnType<typeof parseTranscriptFile>;
     let docs: { name: string; text: string }[];
     try {
-      options = parseOptions(body);
+      options = parseOptions(body, 'teams');
       t = parseTranscriptFile(fixName(tf.originalname), tf.buffer);
       docs = (files?.docs ?? []).map((f) => ({ name: fixName(f.originalname), text: docText(fixName(f.originalname), f.buffer) }));
     } catch (e) {
@@ -428,27 +490,40 @@ export class AppController {
   }
 
   private async speechStatus() {
+    const worker = getSettings().fileEngine === 'meetingflow-worker';
+    const engine = liveEngine();
+    const [visai, meetingFlow] = await Promise.all([
+      !worker || engine === 'visai' ? this.visaiStatus() : undefined,
+      worker ? meetingFlowStatus() : undefined,
+    ]);
+    return {
+      ok: meetingFlow?.ok ?? visai?.ok ?? false,
+      live: engine !== 'visai' || visai?.streaming === true,
+      liveEngine: LIVE_NAMES[engine],
+      modes: !worker && visai ? visai.modes : { flash: false, normal: false, performance: false },
+      error: worker ? meetingFlow?.reason : visai?.error,
+    };
+  }
+
+  private async visaiStatus() {
     try {
       const r = await fetch(`${cfg.speechUrl}/health`, { signal: AbortSignal.timeout(3000) });
+      if (!r.ok) throw new Error();
       const h = (await r.json()) as { modes?: string[]; decodes?: string[]; live?: boolean };
       const modes = h.modes ?? [];
       return {
         ok: true,
-        // live draft comes from Typhoon on this machine, or from the speech server's ctc-stream
-        live: liveEngine() !== 'visai' || h.live === true,
-        liveEngine: LIVE_NAMES[liveEngine()],
+        streaming: h.live === true,
         modes: {
           flash: modes.includes('ctc'),
           normal: modes.includes('decoder'),
           performance: modes.includes('decoder') && (h.decodes ?? []).includes('beam'),
         },
       };
-    } catch (e) {
+    } catch {
       return {
         ok: false,
-        // Typhoon and Soniox do not need the speech server
-        live: liveEngine() !== 'visai',
-        liveEngine: LIVE_NAMES[liveEngine()],
+        streaming: false,
         modes: { flash: false, normal: false, performance: false },
         error: 'เชื่อมต่อเซิร์ฟเวอร์ถอดเสียงไม่ได้',
       };

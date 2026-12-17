@@ -2,6 +2,7 @@ import { cfg, maxPartSeconds } from './config';
 import { diarizeAvailable } from './diarize';
 import { getSettings } from './settings';
 import { JobOptions, ModeKey } from './types';
+import { workerDestinations } from './worker-destinations';
 
 const LANGS = ['th', 'en', 'zh', 'auto'];
 const MODES: ModeKey[] = ['flash', 'normal', 'performance'];
@@ -11,11 +12,13 @@ const bool = (v: unknown) => v === true || v === 'true';
 const MAX_WORDS = 100;
 
 /** Check and clean job options from a form or a JSON message. Throws Error with a Thai message. */
-export function parseOptions(body: Record<string, unknown>): JobOptions {
+export function parseOptions(body: Record<string, unknown>, source: 'audio' | 'teams' = 'audio'): JobOptions {
   // what is not sent comes from หลังบ้าน > ตั้งค่าระบบ
   const s = getSettings();
   const given = (v: unknown) => v !== undefined && v !== null && v !== '';
   const mode = String(given(body.mode) ? body.mode : s.fileQuality) as ModeKey;
+  const useWorker = source === 'audio' && s.fileEngine === 'meetingflow-worker';
+  const worker = useWorker ? workerDestinations()[0] : undefined;
   const lang = String(body.lang ?? 'th');
   if (!MODES.includes(mode)) throw new Error('mode ต้องเป็น flash, normal หรือ performance');
   if (!LANGS.includes(lang)) throw new Error('lang ต้องเป็น th, en, zh หรือ auto');
@@ -34,6 +37,9 @@ export function parseOptions(body: Record<string, unknown>): JobOptions {
   return {
     lang: lang as JobOptions['lang'],
     mode,
+    workerId: worker?.id,
+    workerName: worker?.name,
+    workerModel: worker?.defaultModel ?? (useWorker ? cfg.meetingFlowWorker.model : undefined),
     pnc: (given(body.pnc) ? bool(body.pnc) : true) && mode !== 'flash',
     itn: bool(body.itn) && mode !== 'flash',
     partMinutes,

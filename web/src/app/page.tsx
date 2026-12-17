@@ -14,10 +14,10 @@ import { PageBody, PageTitle, Stagger, StaggerItem } from "@/components/app/moti
 import { SpeakerCount, TrickyWords, toWords } from "@/components/app/simple-settings";
 import { StatusBadge } from "@/components/app/status-badge";
 import { DocPicker } from "@/components/meeting/meeting-docs";
-import { addMeetingDocs, Config, fmtBytes, getConfig, importTranscript, listTemplates, Template, uploadFile } from "@/lib/api";
+import { addMeetingDocs, Config, fmtBytes, getConfig, getWorkers, importTranscript, listTemplates, Template, uploadFile, WorkerChoice } from "@/lib/api";
+import { fmtLength, fmtThaiDate, meetingName, useJobs } from "@/lib/use-jobs";
 
 const TEAMS_EXT = ["docx", "vtt", "txt"];
-import { fmtLength, fmtThaiDate, meetingName, useJobs } from "@/lib/use-jobs";
 
 export default function NewMeetingPage() {
   const router = useRouter();
@@ -39,17 +39,23 @@ export default function NewMeetingPage() {
   /** audio file, or a transcript downloaded from Microsoft Teams */
   const [mode, setMode] = useState<"audio" | "teams">("audio");
   const [docs, setDocs] = useState<File[]>([]);
+  const [workers, setWorkers] = useState<WorkerChoice[] | null>(null);
+  const [visaiOk, setVisaiOk] = useState(false);
+  const [workerId, setWorkerId] = useState("");
+  const [workerModel, setWorkerModel] = useState("");
 
   useEffect(() => {
     getConfig()
       .then(setCfg)
       .catch(() => setCfgErr("ระบบยังไม่พร้อม ลองใหม่อีกครั้งในอีกสักครู่"));
     listTemplates().then(setTemplates).catch(() => undefined);
+    getWorkers().then((r) => { setWorkers(r.workers); setVisaiOk(r.visaiOk); }).catch(() => setWorkers([]));
   }, []);
 
   const recent = useMemo(() => (jobs ?? []).slice(0, 4), [jobs]);
-  // a Teams transcript needs no speech server
-  const ready = mode === "teams" ? !!cfg : !!cfg && cfg.speech.ok;
+  const worker = workers?.find((item) => item.id === workerId);
+  const speechReady = workerId === "" ? cfg?.speech.ok : workerId === "visai" ? visaiOk : worker?.models.includes(workerModel);
+  const ready = !!cfg && (mode === "teams" || speechReady);
 
   const switchMode = (m: "audio" | "teams") => {
     if (uploading || m === mode) return;
@@ -57,6 +63,12 @@ export default function NewMeetingPage() {
     setFile(null);
     setFileErr("");
     setPickerKey((k) => k + 1);
+  };
+
+  const pickWorker = (id: string) => {
+    setWorkerId(id);
+    const next = workers?.find((item) => item.id === id);
+    setWorkerModel(next?.models.includes(next.defaultModel) ? next.defaultModel : next?.models[0] ?? "");
   };
 
   const pick = (files: File[]) => {
@@ -97,7 +109,7 @@ export default function NewMeetingPage() {
   };
 
   const start = async () => {
-    if (!file || !cfg) return;
+    if (!file || !ready) return;
     setErr("");
     if (mode === "teams") {
       const up = importTranscript(file, docs, { agenda: agenda.map((a) => a.trim()).filter(Boolean), templateId: tplId }, (l, t) =>
@@ -117,6 +129,8 @@ export default function NewMeetingPage() {
       file,
       {
         lang: "th",
+        workerId: workerId || undefined,
+        workerModel: worker ? workerModel : undefined,
         // quality, speakers on/off and part length come from หลังบ้าน > ตั้งค่าระบบ
         wordBoost: toWords(words),
         numSpeakers: people,
@@ -219,6 +233,29 @@ export default function NewMeetingPage() {
           )}
           {fileErr && <p className="rounded-lg bg-red-500/10 px-4 py-3 text-sm text-red-700">{fileErr}</p>}
 
+          {mode === "audio" && !!workers?.length && (
+            <div className="grid gap-3 rounded-xl border bg-muted/20 p-4 sm:grid-cols-2">
+              <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+                ปลายทางถอดเสียง
+                <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={workerId} onChange={(e) => pickWorker(e.target.value)} disabled={!!uploading}>
+                  <option value="">ค่าเริ่มต้นของระบบ</option>
+                  <option value="visai" disabled={!visaiOk}>VISAI OpenSpeech</option>
+                  {workers.map((item) => (
+                    <option key={item.id} value={item.id} disabled={!item.models.length}>{item.name}{item.device === "cuda" ? " · GPU" : ""}{!item.models.length ? " · ยังไม่พร้อม" : ""}</option>
+                  ))}
+                </select>
+              </label>
+              {worker && (
+                <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+                  โมเดลถอดเสียง
+                  <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={workerModel} onChange={(e) => setWorkerModel(e.target.value)} disabled={!!uploading || !worker.models.length}>
+                    {worker.models.map((model) => <option key={model} value={model}>{model}</option>)}
+                  </select>
+                </label>
+              )}
+            </div>
+          )}
+
           {mode === "audio" ? (
             <div className="grid gap-6 md:grid-cols-2">
               <SpeakerCount value={people} onChange={setPeople} disabled={!!uploading} />
@@ -303,7 +340,7 @@ export default function NewMeetingPage() {
             </Button>
           )}
           {err && <p className="rounded-lg bg-red-500/10 px-4 py-3 text-sm text-red-700">{err}</p>}
-          {cfg && !cfg.speech.ok && mode === "audio" && (
+          {cfg && mode === "audio" && !speechReady && (
             <p className="rounded-lg bg-red-500/10 px-4 py-3 text-sm text-red-700">ระบบถอดเสียงยังไม่พร้อม แจ้งผู้ดูแลระบบ</p>
           )}
         </CardContent>

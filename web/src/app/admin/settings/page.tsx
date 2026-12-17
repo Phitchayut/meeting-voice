@@ -11,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { PageBody, PageTitle } from "@/components/app/motion";
 import { Engine, EngineKind, getSystemSettings, ModeKey, putSystemSettings, SystemSettings } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import WorkerSettingsPanel from "./worker-settings";
 
 const KEY: Record<EngineKind, keyof SystemSettings> = {
   live: "liveEngine",
@@ -131,6 +132,9 @@ export default function SettingsPage() {
         <div className="flex flex-col gap-4">{[0, 1, 2].map((i) => <div key={i} className="h-40 animate-pulse rounded-2xl bg-muted motion-reduce:animate-none" />)}</div>
       ) : (
         <div className="flex flex-col gap-5 pb-24">
+          <WorkerSettingsPanel onSaved={() => {
+            getSystemSettings().then((r) => setList(r.engines)).catch(() => undefined);
+          }} />
           {SECTIONS.map((s) => {
             const items = list.filter((e) => e.kind === s.kind && (showPlanned || e.status !== "planned"));
             const cur = draft[KEY[s.kind]] as string;

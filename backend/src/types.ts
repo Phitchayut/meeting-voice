@@ -14,6 +14,10 @@ export type ModeKey = 'flash' | 'normal' | 'performance';
 export interface JobOptions {
   lang: 'th' | 'en' | 'zh' | 'auto';
   mode: ModeKey;
+  /** Model selected for this job on the MeetingFlow Worker, if enabled. */
+  workerModel?: string;
+  workerId?: string;
+  workerName?: string;
   pnc: boolean;
   itn: boolean;
   partMinutes: number;

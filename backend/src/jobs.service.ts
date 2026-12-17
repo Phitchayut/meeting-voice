@@ -1,13 +1,21 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { ChildProcess } from 'child_process';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { promises as fs } from 'fs';
 import { join } from 'path';
 import { cfg, maxPartSeconds } from './config';
 import { buildSpeakers, diarize, diarizeAvailable, pruneTinySpeakers, speakerSegments, Tok } from './diarize';
 import { agendaFromText, ImportedTranscript, MeetingDoc } from './import';
 import { cutWav, detectPauses, extractAudio, planCuts, probe } from './media';
+import { transcribeOnMeetingFlow } from './meetingflow-worker';
 import { DiarSeg, JobOptions, JobResult, JobView, ModeKey, PartInfo, Seg } from './types';
+import { WorkerDestination, workerDestinations } from './worker-destinations';
+
+interface SpeechResult {
+  segments: Seg[];
+  tokens: Tok[];
+  capped: boolean;
+}
 
 interface Ctx {
   dir: string;
@@ -20,6 +28,8 @@ interface Ctx {
   cancelled?: boolean;
   /** the diarization process, so a delete can kill it */
   child?: ChildProcess;
+  workerAbort?: AbortController;
+  worker?: WorkerDestination;
 }
 
 class Cancelled extends Error {
@@ -75,7 +85,7 @@ export class JobsService implements OnModuleInit {
   // ---------- public API ----------
 
   /** `presetId` lets a live recording keep the id the browser already knows. */
-  create(file: { path: string; originalname: string; size: number }, options: JobOptions, presetId?: string): JobView {
+  create(file: { path: string; originalname: string; size: number }, options: JobOptions, presetId?: string, destination?: WorkerDestination): JobView {
     const id = presetId && !this.jobs.has(presetId) ? presetId : randomUUID();
     const job: JobView = {
       id,
@@ -90,7 +100,10 @@ export class JobsService implements OnModuleInit {
       parts: [],
     };
     this.jobs.set(id, job);
-    this.ctxs.set(id, { dir: join(this.workDir, id), upload: file.path, files: [], results: new Map() });
+    const worker = options.workerModel
+      ? destination ?? workerDestinations().find((target) => target.id === (options.workerId ?? 'environment'))
+      : undefined;
+    this.ctxs.set(id, { dir: join(this.workDir, id), upload: file.path, files: [], results: new Map(), worker });
     this.enqueue(job, () => this.prepareAndRun(job));
     return job;
   }
@@ -382,6 +395,7 @@ export class JobsService implements OnModuleInit {
       // stop work that is still running for this job, so it does not block the queue
       ctx.cancelled = true;
       ctx.child?.kill();
+      ctx.workerAbort?.abort();
       await fs.rm(ctx.dir, { recursive: true, force: true });
       if (ctx.upload) await fs.rm(ctx.upload, { force: true });
     }
@@ -578,7 +592,18 @@ export class JobsService implements OnModuleInit {
         part.attempts = attempt;
         try {
           const t0 = Date.now();
-          let r = await this.callSpeech(file, job.options, job.options.mode);
+          const model = job.options.workerModel;
+          let r: SpeechResult;
+          if (model) {
+            if (!ctx.worker) throw new Error('ไม่พบปลายทาง MeetingFlow Worker ของงานนี้');
+            ctx.workerAbort ??= new AbortController();
+            const name = createHash('sha256').update(`${job.id}:${part.index}`).digest('hex').slice(0, 32);
+            const segments = await transcribeOnMeetingFlow(ctx.worker, file, name, model, job.options.wordBoost ?? [], ctx.workerAbort.signal);
+            r = { segments, tokens: [], capped: false };
+          } else {
+            r = await this.callSpeech(file, job.options, job.options.mode);
+          }
+          this.alive(job.id);
           if (r.capped && job.options.mode !== 'flash') {
             // The attention decoder looped. Flash (CTC) cannot loop, so redo this part with it.
             r = await this.callSpeech(file, job.options, 'flash');
@@ -589,6 +614,7 @@ export class JobsService implements OnModuleInit {
           part.status = 'done';
           ok = true;
         } catch (e) {
+          this.alive(job.id);
           lastErr = e instanceof Error ? e.message : String(e);
           if (attempt < 3) await sleep(attempt * 3000);
         }
@@ -646,7 +672,7 @@ export class JobsService implements OnModuleInit {
     file: string,
     o: JobOptions,
     mode: ModeKey,
-  ): Promise<{ segments: Seg[]; tokens: Tok[]; capped: boolean }> {
+  ): Promise<SpeechResult> {
     const q = new URLSearchParams({ lang: o.lang });
     // word times let us put a speaker change in the middle of a window
     if (o.diarize) q.set('timestamps', 'token');

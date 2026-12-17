@@ -59,6 +59,7 @@ const CATALOG: Base[] = [
 
   // file (full transcript)
   { id: 'visai', kind: 'file', name: 'VISAI OpenSpeech', vendor: 'VISAI', where: 'local', paid: false, note: 'ใช้อยู่ตอนนี้ เลือกความแม่นได้ 3 ระดับ' },
+  { id: 'meetingflow-worker', kind: 'file', name: 'MeetingFlow Worker', vendor: 'MeetingFlow', where: 'local', paid: false, note: `ถอดไฟล์บนเครื่อง Worker ด้วย ${cfg.meetingFlowWorker.model}` },
   { id: 'typhoon-file', kind: 'file', name: 'Typhoon ASR Real-time (ไฟล์)', vendor: 'SCB 10X', where: 'local', paid: false, note: 'เร็วมาก ใช้ RAM น้อย' },
   { id: 'lomasub', kind: 'file', name: 'Lomasub-open', vendor: 'Lomasub', where: 'local', paid: false, note: 'เจ้าของบอกว่าแม่นที่สุดในกลุ่มโมเดลเปิดภาษาไทย' },
   { id: 'elevenlabs-scribe', kind: 'file', name: 'ElevenLabs Scribe', vendor: 'ElevenLabs', where: 'cloud', paid: true, note: 'เจ้าของบอกว่าผิด 3.1% บนชุดทดสอบภาษาไทย แยกคนพูดได้', keyEnv: 'ELEVENLABS_API_KEY' },
@@ -80,13 +81,14 @@ const CATALOG: Base[] = [
 ];
 
 /** Engines this system can really run today. Everything else is "planned". */
-const WIRED = new Set(['typhoon', 'visai-stream', 'soniox-rt', 'visai', 'sherpa', 'off', 'kiro']);
+const WIRED = new Set(['typhoon', 'visai-stream', 'soniox-rt', 'visai', 'meetingflow-worker', 'sherpa', 'off', 'kiro']);
 
 export interface Checks {
   typhoon: { ok: boolean; reason?: string };
   diarize: { ok: boolean; reason?: string };
   speechOk: boolean;
   speechLive: boolean;
+  meetingFlow: { ok: boolean; reason?: string };
 }
 
 export function engines(c: Checks): Engine[] {
@@ -96,6 +98,7 @@ export function engines(c: Checks): Engine[] {
     if (e.id === 'typhoon' && !c.typhoon.ok) reason = c.typhoon.reason;
     if (e.id === 'sherpa' && !c.diarize.ok) reason = c.diarize.reason;
     if (e.id === 'visai' && !c.speechOk) reason = 'เชื่อมต่อเซิร์ฟเวอร์ถอดเสียง (Docker) ไม่ได้';
+    if (e.id === 'meetingflow-worker' && !c.meetingFlow.ok) reason = c.meetingFlow.reason ?? 'เชื่อมต่อ MeetingFlow Worker ไม่ได้';
     if (e.id === 'visai-stream' && !c.speechLive) reason = 'Docker ยังไม่ได้เปิดโมเดลสด (STREAM_MODEL_REPO)';
     if (e.keyEnv && !process.env[e.keyEnv]) reason = `ยังไม่ได้ตั้ง ${e.keyEnv}`;
     return { ...e, status: reason ? ('not-ready' as const) : ('ready' as const), reason };
